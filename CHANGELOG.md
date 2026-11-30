@@ -1,5 +1,8 @@
 # Changelog
 
+## v98 — Download PDF on opened Purchase Orders, GRNs and Stock Adjustments
+- Opening a saved purchase order, goods received note or stock adjustment now shows **Download PDF** (next to Print labels). Transfers already had it.
+
 ## v97 — fix: generated barcodes now save on the product; barcodes can be downloaded
 - **Bug fixed:** "Create barcodes" only appeared when *Barcode from* was set to "Barcode", so on the default setting ("Barcode, else SKU") nothing could be generated. It now appears there too and saves the numbers on the products.
 - New **Generate** button beside the Barcode field on the product form (press Save product to keep it).

@@ -6828,12 +6828,14 @@ const AureumSync = (function(){
     const st = poState(po), open = poIsOpen(po), got = poGrns(po).length > 0;
     openDetailModal(`Purchase Order ${po.id}`, renderPODetailBody(po), `
       <div class="modal-btn ghost" data-close="detailModal">Close</div>
+      <div class="modal-btn ghost" id="detailPdfBtn">Download PDF</div>
       <div class="modal-btn ghost" id="detailLabelsBtn">Print labels</div>
       ${open && got ? '<div class="modal-btn ghost danger" id="detailClosePOBtn">Close order</div>' : ''}
       ${open && !got ? '<div class="modal-btn ghost danger" id="detailCancelPOBtn">Cancel order</div>' : ''}
       ${!got && st !== 'Cancelled' ? '<div class="modal-btn ghost" id="detailEditPOBtn">Edit order</div>' : ''}
       ${open ? '<div class="modal-btn solid" id="detailReceivePOBtn">Receive goods</div>' : ''}
     `);
+    { const b = document.getElementById('detailPdfBtn'); if(b) b.addEventListener('click', ()=> poPdf(po)); }
     wireDocLabels(`Purchase Order ${po.id}`, (po.items || []).map(it => ({ productId: it.productId, qty: lblQtyFromDoc(it) })));
     const on = (bid, fn) => { const el = document.getElementById(bid); if(el) el.addEventListener('click', fn); };
     on('detailEditPOBtn', ()=>{ closeModal('detailModal'); switchToPOCreate(id); });
@@ -7121,7 +7123,8 @@ const AureumSync = (function(){
   function viewGRN(id){
     const g = GRN_RECORDS.find(x=>x.id===id);
     if(!g) return;
-    openDetailModal(`Goods Received Note ${g.id}`, renderGRNDetailBody(g), `<div class="modal-btn ghost" data-close="detailModal">Close</div><div class="modal-btn solid" id="detailLabelsBtn">Print labels</div>`);
+    openDetailModal(`Goods Received Note ${g.id}`, renderGRNDetailBody(g), `<div class="modal-btn ghost" data-close="detailModal">Close</div><div class="modal-btn ghost" id="detailPdfBtn">Download PDF</div><div class="modal-btn solid" id="detailLabelsBtn">Print labels</div>`);
+    { const b = document.getElementById('detailPdfBtn'); if(b) b.addEventListener('click', ()=> grnPdf(g)); }
     wireDocLabels(`GRN ${g.id}`, (g.items || []).map(it => ({ productId: it.productId, qty: lblQtyFromDoc(it) })));
   }
 
@@ -7501,7 +7504,8 @@ const AureumSync = (function(){
   function viewSA(id){
     const a = STOCK_ADJUSTMENTS.find(x=>x.id===id);
     if(!a) return;
-    openDetailModal(`Stock Adjustment ${a.id}`, renderSADetailBody(a), a.type === 'Reduce' ? undefined : `<div class="modal-btn ghost" data-close="detailModal">Close</div><div class="modal-btn solid" id="detailLabelsBtn">Print labels</div>`);
+    openDetailModal(`Stock Adjustment ${a.id}`, renderSADetailBody(a), `<div class="modal-btn ghost" data-close="detailModal">Close</div><div class="modal-btn ${a.type === 'Reduce' ? 'solid' : 'ghost'}" id="detailPdfBtn">Download PDF</div>` + (a.type === 'Reduce' ? '' : `<div class="modal-btn solid" id="detailLabelsBtn">Print labels</div>`));
+    { const b = document.getElementById('detailPdfBtn'); if(b) b.addEventListener('click', ()=> saPdf(a)); }
     if(a.type !== 'Reduce') wireDocLabels(`Stock Adjustment ${a.id}`, (a.items || []).map(it => {      // labels for what was ADDED (for an override: the increase)
       const eff = unitTotalQty(it, 'counted'), before = it.beforeStock || 0, q = a.type === 'Add' ? eff : eff - before;
       return { productId: it.productId, qty: q > 0 ? Math.max(1, Math.min(999, Math.round(q))) : 0 }; }));
