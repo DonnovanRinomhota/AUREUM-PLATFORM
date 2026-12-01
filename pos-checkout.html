@@ -371,6 +371,28 @@
     border:1px solid var(--line);
     border-radius:12px;
   }
+
+  /* Close-shift statement */
+  .stmt{ font-family:'Inter',sans-serif; }
+  .stmt .st-title{ font-size:17px; font-weight:600; color:var(--ivory); letter-spacing:0.005em; }
+  .stmt .st-sub{ font-size:12.5px; color:var(--sage); margin-top:4px; line-height:1.5; }
+  .stmt .st-sec{ font-family:'Fraunces',serif; font-size:11.5px; letter-spacing:0.16em; text-transform:uppercase; color:var(--gold-dim); margin:22px 0 4px; }
+  .stmt .st-row{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:14px; color:var(--ivory-dim); }
+  .stmt .st-row:last-child{ border-bottom:0; }
+  .stmt .st-row .v{ font-family:'JetBrains Mono',monospace; font-size:14px; color:var(--ivory); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .stmt .st-row.strong{ color:var(--ivory); font-weight:600; }
+  .stmt .st-row.strong .v{ color:var(--gold-bright); font-size:15px; font-weight:600; }
+  .stmt .st-row.sub{ font-size:12.5px; padding:6px 0; color:var(--sage); border-bottom:0; }
+  .stmt .st-row.sub .v{ font-size:12.5px; color:var(--ivory-dim); }
+  .stmt .st-count{ margin:16px 0 10px; }
+  .stmt .st-count label{ display:block; font-size:12.5px; color:var(--sage); margin-bottom:6px; }
+  .stmt .st-count input{ width:100%; box-sizing:border-box; text-align:right; font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:500; padding:12px 14px; margin:0; border-radius:12px; }
+  .stmt .st-count input{ -moz-appearance:textfield; appearance:textfield; }
+  .stmt .st-count input::-webkit-inner-spin-button,.stmt .st-count input::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
+  .stmt .st-diff{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,0.03); font-size:14px; font-weight:600; color:var(--ivory); }
+  .stmt .st-diff .v{ font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .stmt .st-diff[data-state="ok"]{ background:rgba(231,199,102,0.10); border-color:rgba(231,199,102,0.35); } .stmt .st-diff[data-state="ok"] .v{ color:var(--gold-bright); }
+  .stmt .st-diff[data-state="bad"]{ background:rgba(179,64,47,0.14); border-color:rgba(179,64,47,0.45); } .stmt .st-diff[data-state="bad"] .v{ color:#E4806E; }
   .tender-row{ display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--sage); letter-spacing:0.04em; text-transform:uppercase; }
   .payment-amount-wrap{
     display:flex; align-items:center; gap:8px;
@@ -4499,10 +4521,6 @@ async function restoreOnlineSession(){
       const v = c.variance || 0;
       row('Difference', Math.abs(v) < 0.01 ? 'Balanced' : (v > 0 ? 'Over ' : 'Short ') + money(Math.abs(v)), true);
     }
-    if(c.refundList && c.refundList.length){
-      L.push({ t:'sep' }); L.push({ t:'sec', text:'REFUNDS' });
-      c.refundList.forEach(x => row(`${x.id}${x.of ? ' of ' + x.of : ''} · ${x.by || ''}`, '-' + money(x.total)));
-    }
     if(c.salesByEmployee && c.salesByEmployee.length > 1){      // only older, shared shifts have more than one cashier
       L.push({ t:'sep' }); L.push({ t:'sec', text:'BY CASHIER' });
       c.salesByEmployee.forEach(e => row(`${e.name} (${e.count})`, money(e.sales - e.refunds)));
@@ -4618,22 +4636,23 @@ async function restoreOnlineSession(){
      (Actual is typed in) and on the result (Actual and Difference are final). */
   function closeStatementHtml(sh, s, o){
     o = o || {};
-    const row = (l, r, bold, id) => `<div class="tender-row"${bold ? ' style="font-weight:700;"' : ''}><span>${l}</span><span class="mono"${id ? ` id="${id}"` : ''}>${r}</span></div>`;
-    const sec = t => `<div class="sp-sec">${t}</div>`;
-    const c = o.closure, diffTxt = v => Math.abs(v) < 0.01 ? 'Balanced ✓' : (v > 0 ? 'Over ' : 'Short ') + money(Math.abs(v));
-    let h = row('Shift opened: ' + escHtml(shiftOwnerName(sh)), fmtDT(sh.openedAt));
-    if(c) h += row('Closed: ' + escHtml(c.closedBy || ''), fmtDT(c.closedAt));
-    h += sec('Cash drawer') + row('Starting cash', money(s.openingFloat)) + row('Cash payments', money(s.cashSales)) + row('Cash refunds', money(s.cashRefunds)) + row('Expected cash amount', money(s.expectedCash), true);
+    const row = (l, r, cls) => `<div class="st-row${cls ? ' ' + cls : ''}"><span>${l}</span><span class="v">${r}</span></div>`;
+    const sec = t => `<div class="st-sec">${t}</div>`;
+    const c = o.closure;
+    const diffTxt = v => Math.abs(v) < 0.01 ? 'Balanced ✓' : (v > 0 ? 'Over ' : 'Short ') + money(Math.abs(v));
+    let h = `<div class="stmt"><div class="st-title">Shift ${escHtml(sh.id)} · ${escHtml(shiftOwnerName(sh))}</div>
+      <div class="st-sub">Opened ${fmtDT(sh.openedAt)}${c ? '<br>Closed ' + fmtDT(c.closedAt) + (c.closedBy ? ' by ' + escHtml(c.closedBy) : '') : ''}</div>`;
+    h += sec('Cash drawer') + row('Starting cash', money(s.openingFloat)) + row('Cash payments', money(s.cashSales)) + row('Cash refunds', '-' + money(s.cashRefunds)) + row('Expected cash', money(s.expectedCash), 'strong');
     if(c){
-      h += row('Actual cash amount', money(c.countedCash)) + `<div class="tender-row" style="font-weight:700;color:${Math.abs(c.variance) >= 0.01 ? 'var(--danger)' : 'var(--gold-bright)'};"><span>Difference</span><span class="mono">${diffTxt(c.variance)}</span></div>`;
+      h += row('Actual cash', money(c.countedCash), 'strong') +
+        `<div class="st-diff" data-state="${Math.abs(c.variance) >= 0.01 ? 'bad' : 'ok'}" style="margin-top:10px;"><span>Difference</span><span class="v">${diffTxt(c.variance)}</span></div>`;
     } else {
-      h += `<div class="tender-row"><span>Actual cash amount</span><input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00" style="margin:0;width:120px;text-align:right;"></div>
-        <div class="tender-row" style="font-weight:700;"><span>Difference</span><span class="mono" id="sdDiff">—</span></div>`;
+      h += `<div class="st-count"><label for="shiftCountedCash">Actual cash counted</label><input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00"></div>
+        <div class="st-diff" data-state="none"><span>Difference</span><span class="v" id="sdDiff">—</span></div>`;
     }
-    h += sec('Sales summary') + row('Gross sales', money(s.grossSales), true) + row('Refunds (' + (s.refundsCount || 0) + ')', '-' + money(s.refunds)) + row('Discounts', money(s.discounts)) + row('Net sales', money(s.netSales), true) +
-      row('Cash', money(s.cashSales)) + row('Card', money(s.cardSales)) + row('Mobile', money(s.mobileSales)) + (s.otherSales ? row('Other', money(s.otherSales)) : '') + row('Number of sales', String(s.transactionCount || 0));
-    if(s.refundList && s.refundList.length) h += sec('Refunds') + s.refundList.map(x => row(escHtml(x.id) + (x.of ? ' · of No. ' + escHtml(x.of) : '') + ' · ' + escHtml(x.by || ''), '-' + money(x.total))).join('');
-    return h;
+    h += sec('Sales summary') + row('Gross sales', money(s.grossSales)) + row('Refunds (' + (s.refundsCount || 0) + ')', '-' + money(s.refunds)) + row('Discounts', money(s.discounts)) + row('Net sales', money(s.netSales), 'strong') +
+      row('Cash', money(s.cashSales), 'sub') + row('Card', money(s.cardSales), 'sub') + row('Mobile', money(s.mobileSales), 'sub') + (s.otherSales ? row('Other', money(s.otherSales), 'sub') : '') + row('Number of sales', String(s.transactionCount || 0), 'sub');
+    return h + '</div>';
   }
   let closeTargetUid = null, closeFiguresShown = false, closeStep = 1, closeStepFn = () => {}, closeAuth = null;
   function openShiftCloseModal(target){
@@ -4688,9 +4707,10 @@ async function restoreOnlineSession(){
     };
     function onCount(){
       const counted = parseFloat(this.value), dif = document.getElementById('sdDiff'); if(!dif) return;
-      if(isNaN(counted)){ dif.textContent = '—'; dif.style.color = ''; return; }
+      const box = dif.parentElement;
+      if(isNaN(counted)){ dif.textContent = '—'; box.dataset.state = 'none'; return; }
       const v = r2(counted - s.expectedCash), off = Math.abs(v) >= 0.01;
-      dif.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
+      box.dataset.state = off ? 'bad' : 'ok';
       dif.textContent = off ? `${v > 0 ? 'Over' : 'Short'} ${money(Math.abs(v))}` : 'Balanced ✓';
     }
     // one PIN: it authorises the closing AND unlocks the figures; then everything is on one screen
@@ -4701,6 +4721,11 @@ async function restoreOnlineSession(){
     };
     document.getElementById('shiftAuthPin').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('shiftCloseNext').click(); } });
     closeAuth = null; closeStepFn = step; refreshFigures(); step(0);
+    // an Administrator / Shop Manager is already signed in with their PIN: no second PIN, straight to the statement
+    if(activeEmployee && BACK_OFFICE_ROLES.includes(activeEmployee.role)){
+      closeAuth = activeEmployee; figuresShown = true; closeFiguresShown = true; refreshFigures(); step(2);
+      setTimeout(() => { const c = document.getElementById('shiftCountedCash'); if(c) c.focus(); }, 80);
+    }
     openModal('shiftCloseOverlay');
   }
   document.getElementById('shiftCloseConfirmBtn').addEventListener('click', ()=>{

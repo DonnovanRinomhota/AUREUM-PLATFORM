@@ -1,5 +1,10 @@
 # Changelog
 
+## v104 — Close Shift: no second PIN for managers, premium layout, no refund list
+- An Administrator / Shop Manager who is already signed in is **not asked for a PIN** again when closing a shift — it opens straight on the statement. A cashier closing their own shift still needs a manager's PIN once.
+- New typography and spacing: clear title, gold section headings, hairline rows, large Actual-cash field and a colour-coded Difference card.
+- The statement and the report no longer list every refund — only the refund count and total in the Sales summary.
+
 ## v103 — Close Shift laid out as a statement (like the reference screens)
 - After the authorised PIN, one statement screen: **Cash drawer** (Starting cash, Cash payments, Cash refunds, Expected cash amount, Actual cash amount [type it here], **Difference** live) then **Sales summary** (Gross sales, Refunds, Discounts, Net sales, by payment method, number of sales) and the refund list. Optional note below.
 - After closing, the same statement is shown with Closed time, the final Actual cash and Difference, plus Print report.
