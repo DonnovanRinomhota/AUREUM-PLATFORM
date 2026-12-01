@@ -1197,8 +1197,12 @@
     </div>
     <div class="modal-body" id="shiftCloseBody"></div>
     <div class="modal-actions">
-      <div class="modal-btn ghost" data-close="shiftCloseOverlay">Cancel</div>
-      <div class="modal-btn solid" id="shiftCloseConfirmBtn">Close shift &amp; print report</div>
+      <div class="modal-btn ghost" id="shiftCloseCancel" data-close="shiftCloseOverlay">Cancel</div>
+      <div class="modal-btn ghost" id="shiftCloseBack" style="display:none;">Back</div>
+      <div class="modal-btn solid" id="shiftCloseNext">Next: count cash</div>
+      <div class="modal-btn solid" id="shiftCloseConfirmBtn" style="display:none;">Close shift</div>
+      <div class="modal-btn ghost" id="shiftClosePrint" style="display:none;">Print report</div>
+      <div class="modal-btn solid" id="shiftCloseDone" style="display:none;">Done</div>
     </div>
   </div>
 </div>
@@ -4610,7 +4614,7 @@ async function restoreOnlineSession(){
   }
 
   /* ---- closing a shift (managers / administrators) ---- */
-  let closeTargetUid = null, closeFiguresShown = false;
+  let closeTargetUid = null, closeFiguresShown = false, closeStep = 1, closeStepFn = () => {};
   function openShiftCloseModal(target){
     const sh = target || currentShift();
     if(!sh){ aureumToast('There is no open shift to close.', 'danger'); return; }
@@ -4631,32 +4635,58 @@ async function restoreOnlineSession(){
       <div class="tender-row"><span>+ Cash sales − cash refunds</span><span class="mono">${money(s.cashSales - s.cashRefunds)}</span></div>
       <div class="tender-row" style="color:var(--gold-bright);"><span>Expected cash in drawer</span><span class="mono">${money(s.expectedCash)}</span></div>`;
     let figuresShown = canManage(); closeFiguresShown = figuresShown;
+    const step = n => {
+      closeStep = n;
+      [1, 2, 3].forEach(i => { const el = document.getElementById('csp' + i); if(el) el.style.display = i === n ? '' : 'none'; const d = document.getElementById('csd' + i); if(d){ d.style.opacity = i <= n ? '1' : '.4'; d.style.color = i === n ? 'var(--gold-bright)' : 'var(--sage)'; } });
+      const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
+      show('shiftCloseCancel', n < 3); show('shiftCloseBack', n === 2); show('shiftCloseNext', n === 1); show('shiftCloseConfirmBtn', n === 2); show('shiftClosePrint', n === 3); show('shiftCloseDone', n === 3);
+      document.querySelector('#shiftCloseOverlay .modal-head .title').textContent = n === 3 ? 'Shift closed' : 'Close Shift';
+    };
     document.getElementById('shiftCloseBody').innerHTML = `
-      <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}<br>Opened <b>${fmtDT(sh.openedAt)}</b> · running <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b></div>
-      <div id="shiftFigures">${figuresShown ? figuresHtml : ''}</div>
-      <div class="field-label" style="margin-top:14px;">Counted cash (actual)</div>
-      <input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00" style="margin-bottom:0;">
-      <div id="shiftVarianceRow" style="font-size:12.5px;margin-top:8px;color:var(--sage);"></div>
-      <div class="field-label" style="margin-top:10px;">Notes <span id="shiftNoteReq" style="color:var(--danger);"></span></div>
-      <textarea id="shiftCloseNotes" class="modal-field" rows="2" placeholder="e.g. $2 short, likely a rounding error"></textarea>
-      <div class="sp-sec">Authorisation</div>
-      <div style="font-size:12.5px;color:var(--sage);margin-bottom:8px;">A shift can only be closed with the details of an Administrator or Shop Manager — a cashier can't close their own shift alone.</div>
-      <div class="field-label">Authorised by</div>
-      <select id="shiftAuthEmployee" class="auth-field" style="margin-bottom:10px;">${authorisers().map(e => `<option value="${e.id}" ${activeEmployee && e.id === activeEmployee.id ? 'selected' : ''}>${escHtml(e.name)} · ${escHtml(e.role)}</option>`).join('') || '<option value="">No manager or administrator set up</option>'}</select>
-      <div class="field-label">Their PIN</div>
-      <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:0;">`;
-    const lockBox = () => { if(!figuresShown){ document.getElementById('shiftFigures').innerHTML = `<div class="shift-note">🔒 Sales, refunds and the expected cash are hidden. Count the drawer below. A manager or administrator unlocks the figures with their PIN (boxes at the bottom).</div><div class="pager-btn" id="shiftUnlockBtn" style="height:36px;display:inline-flex;">Unlock figures</div>`;
-      document.getElementById('shiftUnlockBtn').addEventListener('click', ()=>{ if(verifyAuthoriser('shiftAuth')){ figuresShown = true; closeFiguresShown = true; document.getElementById('shiftFigures').innerHTML = figuresHtml; document.getElementById('shiftCountedCash').dispatchEvent(new Event('input')); } }); } };
-    lockBox();
+      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:12px;">
+        <span id="csd1">① Review</span><span id="csd2">② Count</span><span id="csd3">③ Result</span></div>
+      <div id="csp1">
+        <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}<br>Opened <b>${fmtDT(sh.openedAt)}</b> · running <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b></div>
+        <div id="shiftFigures"></div>
+      </div>
+      <div id="csp2" style="display:none;">
+        <div class="field-label">Counted cash (actual)</div>
+        <input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00" style="margin-bottom:8px;">
+        <div id="shiftDiffBox" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px;">
+          <div class="tender-row"><span>Expected cash</span><span class="mono" id="sdExpected">—</span></div>
+          <div class="tender-row"><span>Counted cash</span><span class="mono" id="sdCounted">—</span></div>
+          <div class="tender-row" style="font-weight:700;font-size:15px;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;"><span>Difference</span><span class="mono" id="sdDiff">—</span></div>
+        </div>
+        <div id="shiftVarianceRow" style="font-size:12.5px;margin-bottom:6px;color:var(--sage);"></div>
+        <div class="field-label" style="margin-top:10px;">Note (optional)</div>
+        <textarea id="shiftCloseNotes" class="modal-field" rows="2" placeholder="e.g. $2 short, likely a rounding error"></textarea>
+        <div class="sp-sec">Authorisation</div>
+        <div style="font-size:12.5px;color:var(--sage);margin-bottom:8px;">A shift can only be closed with the details of an Administrator or Shop Manager — a cashier can't close their own shift alone.</div>
+        <div class="field-label">Authorised by</div>
+        <select id="shiftAuthEmployee" class="auth-field" style="margin-bottom:10px;">${authorisers().map(e => `<option value="${e.id}" ${activeEmployee && e.id === activeEmployee.id ? 'selected' : ''}>${escHtml(e.name)} · ${escHtml(e.role)}</option>`).join('') || '<option value="">No manager or administrator set up</option>'}</select>
+        <div class="field-label">Their PIN</div>
+        <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:8px;">
+        <div class="pager-btn" id="shiftUnlockBtn" style="height:36px;display:none;">Unlock figures with this PIN</div>
+      </div>
+      <div id="csp3" style="display:none;"></div>`;
+    const refreshFigures = () => {
+      document.getElementById('shiftFigures').innerHTML = figuresShown ? figuresHtml : `<div class="shift-note">🔒 Sales, refunds and the expected cash are hidden. Continue to count the drawer; a manager or administrator can unlock the figures with their PIN in the next step.</div>`;
+      document.getElementById('shiftUnlockBtn').style.display = figuresShown ? 'none' : 'inline-flex';
+      document.getElementById('shiftCountedCash').dispatchEvent(new Event('input'));
+    };
+    document.getElementById('shiftUnlockBtn').addEventListener('click', ()=>{ if(verifyAuthoriser('shiftAuth')){ figuresShown = true; closeFiguresShown = true; refreshFigures(); } });
     document.getElementById('shiftCountedCash').addEventListener('input', function(){
-      const counted = parseFloat(this.value), row = document.getElementById('shiftVarianceRow'), req = document.getElementById('shiftNoteReq');
-      if(!figuresShown){ row.textContent = ''; req.textContent = ''; return; }
-      if(isNaN(counted)){ row.textContent = ''; req.textContent = ''; return; }
-      const v = counted - s.expectedCash, off = Math.abs(v) >= 0.01;
-      row.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
-      row.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;"><span>Expected ${money(s.expectedCash)}</span><span>Counted ${money(counted)}</span></div><div style="font-weight:700;font-size:15px;margin-top:2px;">${off ? `${v > 0 ? 'Over' : 'Short'} by ${money(Math.abs(v))}` : 'Balanced ✓'}</div>`;
-      req.textContent = off ? '(required — explain the difference)' : '';
+      const counted = parseFloat(this.value), exp = document.getElementById('sdExpected'), cnt = document.getElementById('sdCounted'), dif = document.getElementById('sdDiff');
+      exp.textContent = figuresShown ? money(s.expectedCash) : 'hidden';
+      cnt.textContent = isNaN(counted) ? '—' : money(counted);
+      if(!figuresShown || isNaN(counted)){ dif.textContent = figuresShown ? '—' : 'shown after unlock'; dif.style.color = ''; return; }
+      const v = r2(counted - s.expectedCash), off = Math.abs(v) >= 0.01;
+      dif.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
+      dif.textContent = off ? `${v > 0 ? 'Over' : 'Short'} ${money(Math.abs(v))}` : 'Balanced ✓';
     });
+    document.getElementById('shiftCloseNext').onclick = () => step(2);
+    document.getElementById('shiftCloseBack').onclick = () => step(1);
+    closeStepFn = step; refreshFigures(); step(1);
     openModal('shiftCloseOverlay');
   }
   document.getElementById('shiftCloseConfirmBtn').addEventListener('click', ()=>{
@@ -4674,7 +4704,6 @@ async function restoreOnlineSession(){
     const closedAt = new Date().toISOString();
     const s = computeShiftSummary(sh, closedAt);
     const variance = r2(counted - s.expectedCash), notes = document.getElementById('shiftCloseNotes').value.trim();
-    if(Math.abs(variance) >= 0.01 && !notes){ aureumToast('The drawer doesn\'t balance — add a note explaining the difference.', 'danger'); return; }
     const closure = {
       uid: AureumSync.uid(), id: sh.id, shiftId: sh.id, shop: sh.shop,
       employeeId: shiftOwnerId(sh), employeeName: shiftOwnerName(sh),
@@ -4687,11 +4716,25 @@ async function restoreOnlineSession(){
     OPEN_SHIFTS = OPEN_SHIFTS.filter(x => x.uid !== sh.uid);
     if(closingOwn){ cart = {}; renderTicket(); }
     persistAureum();
-    closeModal('shiftCloseOverlay');
     renderShiftBtn();
-    // closing your own shift ends your session after the report; a manager closing someone else's carries on working
-    if(canManage() || closeFiguresShown){ showShiftReport(closure, 'Shift closed', { gateAfter: closingOwn }); }
-    else {   // someone without manager access never sees the day's totals — they are saved for the manager
+    // step 3: the result stays on this same screen (difference, totals, Print); closing your own shift then returns to sign-in
+    if(canManage() || closeFiguresShown){
+      const off = Math.abs(closure.variance) >= 0.01;
+      document.getElementById('csp3').innerHTML = `
+        <div style="text-align:center;margin:4px 0 12px;"><div style="font-size:13px;color:var(--sage);">Shift ${escHtml(sh.id)} closed · ${escHtml(shiftOwnerName(sh))}</div>
+          <div style="font-size:24px;font-weight:700;margin-top:6px;color:${off ? 'var(--danger)' : 'var(--gold-bright)'};">${off ? (closure.variance > 0 ? 'Over ' : 'Short ') + money(Math.abs(closure.variance)) : 'Balanced ✓'}</div></div>
+        <div class="tender-row"><span>Expected cash</span><span class="mono">${money(closure.expectedCash)}</span></div>
+        <div class="tender-row"><span>Counted cash</span><span class="mono">${money(closure.countedCash)}</span></div>
+        <div class="tender-row" style="font-weight:700;"><span>Difference</span><span class="mono">${off ? (closure.variance > 0 ? '+' : '-') + money(Math.abs(closure.variance)) : money(0)}</span></div>
+        <div class="tender-row" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px;"><span>Net sales (${closure.transactionCount})</span><span class="mono">${money(closure.netSales)}</span></div>
+        <div class="tender-row"><span>Refunds (${closure.refundsCount || 0})</span><span class="mono">-${money(closure.refunds)}</span></div>
+        ${closure.notes ? `<div class="shift-note" style="margin-top:8px;">Note: ${escHtml(closure.notes)}</div>` : ''}`;
+      closeStepFn(3);
+      document.getElementById('shiftClosePrint').onclick = () => showShiftReport(closure, 'Shift report');
+      document.getElementById('shiftCloseDone').onclick = () => { closeModal('shiftCloseOverlay'); if(closingOwn) signOutOfTill(); };
+    }
+    else {
+      closeModal('shiftCloseOverlay');   // someone without manager access never sees the day's totals — they are saved for the manager
       aureumToast(`Shift ${sh.id} closed and saved. The figures are only visible to a manager or administrator.`, 'ok');
       if(closingOwn) signOutOfTill();
     }

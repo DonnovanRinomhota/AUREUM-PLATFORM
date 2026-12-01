@@ -1,5 +1,10 @@
 # Changelog
 
+## v101 — Close Shift is one guided screen (Review → Count → Result)
+- Close Shift is now three steps in one window: **Review** (sales, refunds, expected cash), **Count** (counted cash with a live Expected / Counted / **Difference** slot) and **Result** (difference, totals, Print report, Done).
+- The note when the drawer doesn't balance is now **optional**.
+- Cashiers who haven't unlocked the figures still count blind; a manager's PIN in step 2 unlocks them.
+
 ## v100 — shift closing: refunds now show on the cashier's shift; clearer close screen
 - **Bug fixed:** a refund made by an administrator/manager was filed under *their* shift, so the cashier's shift report (and its expected cash) missed it. A refund now belongs to the shift whose drawer the sale went into, while that shift is still open. Older refunds are re-attributed the same way. Shifts already closed are not changed.
 - Close screen lists the refunds (number, original sale, who processed) and shows Expected / Counted / Difference together as you type.
