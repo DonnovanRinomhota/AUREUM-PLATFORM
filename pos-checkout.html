@@ -1199,7 +1199,7 @@
     <div class="modal-actions">
       <div class="modal-btn ghost" id="shiftCloseCancel" data-close="shiftCloseOverlay">Cancel</div>
       <div class="modal-btn ghost" id="shiftCloseBack" style="display:none;">Back</div>
-      <div class="modal-btn solid" id="shiftCloseNext">Next: count cash</div>
+      <div class="modal-btn solid" id="shiftCloseNext">Continue</div>
       <div class="modal-btn solid" id="shiftCloseConfirmBtn" style="display:none;">Close shift</div>
       <div class="modal-btn ghost" id="shiftClosePrint" style="display:none;">Print report</div>
       <div class="modal-btn solid" id="shiftCloseDone" style="display:none;">Done</div>
@@ -4614,7 +4614,7 @@ async function restoreOnlineSession(){
   }
 
   /* ---- closing a shift (managers / administrators) ---- */
-  let closeTargetUid = null, closeFiguresShown = false, closeStep = 1, closeStepFn = () => {};
+  let closeTargetUid = null, closeFiguresShown = false, closeStep = 1, closeStepFn = () => {}, closeAuth = null;
   function openShiftCloseModal(target){
     const sh = target || currentShift();
     if(!sh){ aureumToast('There is no open shift to close.', 'danger'); return; }
@@ -4637,14 +4637,21 @@ async function restoreOnlineSession(){
     let figuresShown = canManage(); closeFiguresShown = figuresShown;
     const step = n => {
       closeStep = n;
-      [1, 2, 3].forEach(i => { const el = document.getElementById('csp' + i); if(el) el.style.display = i === n ? '' : 'none'; const d = document.getElementById('csd' + i); if(d){ d.style.opacity = i <= n ? '1' : '.4'; d.style.color = i === n ? 'var(--gold-bright)' : 'var(--sage)'; } });
+      const showPane = (id, on) => { const el = document.getElementById(id); if(el) el.style.display = on ? '' : 'none'; };
+      showPane('csp0', n === 0); showPane('csp1', n === 2); showPane('csp2', n === 2); showPane('csp3', n === 3);
       const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
-      show('shiftCloseCancel', n < 3); show('shiftCloseBack', n === 2); show('shiftCloseNext', n === 1); show('shiftCloseConfirmBtn', n === 2); show('shiftClosePrint', n === 3); show('shiftCloseDone', n === 3);
+      show('shiftCloseCancel', n < 3); show('shiftCloseBack', false); show('shiftCloseNext', n === 0); show('shiftCloseConfirmBtn', n === 2); show('shiftClosePrint', n === 3); show('shiftCloseDone', n === 3);
       document.querySelector('#shiftCloseOverlay .modal-head .title').textContent = n === 3 ? 'Shift closed' : 'Close Shift';
     };
     document.getElementById('shiftCloseBody').innerHTML = `
-      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:12px;">
-        <span id="csd1">① Review</span><span id="csd2">② Count</span><span id="csd3">③ Result</span></div>
+      <div id="csp0">
+        <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}</div>
+        <div style="font-size:12.5px;color:var(--sage);margin-bottom:8px;">Enter the PIN of an Administrator or Shop Manager to close this shift.</div>
+        <div class="field-label">Authorised by</div>
+        <select id="shiftAuthEmployee" class="auth-field" style="margin-bottom:10px;">${authorisers().map(e => `<option value="${e.id}" ${activeEmployee && e.id === activeEmployee.id ? 'selected' : ''}>${escHtml(e.name)} · ${escHtml(e.role)}</option>`).join('') || '<option value="">No manager or administrator set up</option>'}</select>
+        <div class="field-label">Their PIN</div>
+        <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:0;">
+      </div>
       <div id="csp1">
         <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}<br>Opened <b>${fmtDT(sh.openedAt)}</b> · running <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b></div>
         <div id="shiftFigures"></div>
@@ -4660,21 +4667,12 @@ async function restoreOnlineSession(){
         <div id="shiftVarianceRow" style="font-size:12.5px;margin-bottom:6px;color:var(--sage);"></div>
         <div class="field-label" style="margin-top:10px;">Note (optional)</div>
         <textarea id="shiftCloseNotes" class="modal-field" rows="2" placeholder="e.g. $2 short, likely a rounding error"></textarea>
-        <div class="sp-sec">Authorisation</div>
-        <div style="font-size:12.5px;color:var(--sage);margin-bottom:8px;">A shift can only be closed with the details of an Administrator or Shop Manager — a cashier can't close their own shift alone.</div>
-        <div class="field-label">Authorised by</div>
-        <select id="shiftAuthEmployee" class="auth-field" style="margin-bottom:10px;">${authorisers().map(e => `<option value="${e.id}" ${activeEmployee && e.id === activeEmployee.id ? 'selected' : ''}>${escHtml(e.name)} · ${escHtml(e.role)}</option>`).join('') || '<option value="">No manager or administrator set up</option>'}</select>
-        <div class="field-label">Their PIN</div>
-        <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:8px;">
-        <div class="pager-btn" id="shiftUnlockBtn" style="height:36px;display:none;">Unlock figures with this PIN</div>
       </div>
       <div id="csp3" style="display:none;"></div>`;
     const refreshFigures = () => {
       document.getElementById('shiftFigures').innerHTML = figuresShown ? figuresHtml : `<div class="shift-note">🔒 Sales, refunds and the expected cash are hidden. Continue to count the drawer; a manager or administrator can unlock the figures with their PIN in the next step.</div>`;
-      document.getElementById('shiftUnlockBtn').style.display = figuresShown ? 'none' : 'inline-flex';
       document.getElementById('shiftCountedCash').dispatchEvent(new Event('input'));
     };
-    document.getElementById('shiftUnlockBtn').addEventListener('click', ()=>{ if(verifyAuthoriser('shiftAuth')){ figuresShown = true; closeFiguresShown = true; refreshFigures(); } });
     document.getElementById('shiftCountedCash').addEventListener('input', function(){
       const counted = parseFloat(this.value), exp = document.getElementById('sdExpected'), cnt = document.getElementById('sdCounted'), dif = document.getElementById('sdDiff');
       exp.textContent = figuresShown ? money(s.expectedCash) : 'hidden';
@@ -4684,9 +4682,14 @@ async function restoreOnlineSession(){
       dif.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
       dif.textContent = off ? `${v > 0 ? 'Over' : 'Short'} ${money(Math.abs(v))}` : 'Balanced ✓';
     });
-    document.getElementById('shiftCloseNext').onclick = () => step(2);
-    document.getElementById('shiftCloseBack').onclick = () => step(1);
-    closeStepFn = step; refreshFigures(); step(1);
+    // one PIN: it authorises the closing AND unlocks the figures; then everything is on one screen
+    document.getElementById('shiftCloseNext').onclick = () => {
+      const emp = verifyAuthoriser('shiftAuth'); if(!emp) return;
+      closeAuth = emp; figuresShown = true; closeFiguresShown = true; refreshFigures(); step(2);
+      setTimeout(() => { const c = document.getElementById('shiftCountedCash'); if(c) c.focus(); }, 60);
+    };
+    document.getElementById('shiftAuthPin').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('shiftCloseNext').click(); } });
+    closeAuth = null; closeStepFn = step; refreshFigures(); step(0);
     openModal('shiftCloseOverlay');
   }
   document.getElementById('shiftCloseConfirmBtn').addEventListener('click', ()=>{
@@ -4694,11 +4697,9 @@ async function restoreOnlineSession(){
     if(!sh){ closeModal('shiftCloseOverlay'); aureumToast('That shift was already closed.', 'danger'); return; }
     if(!canCloseShift(sh)){ aureumToast('You can only close your own shift (managers and administrators can close anyone\'s).', 'danger'); return; }
     const closingOwn = ownsShift(sh, activeEmployee);
-    // closing a shift always needs an administrator's or shop manager's own PIN
-    const authId = parseInt((document.getElementById('shiftAuthEmployee') || {}).value), authPin = ((document.getElementById('shiftAuthPin') || {}).value || '').trim();
-    const authEmp = authorisers().find(e => e.id === authId);
-    if(!authEmp){ aureumToast('Choose the administrator or shop manager who is authorising this.', 'danger'); return; }
-    if(!authPin || String(authEmp.pin || '') !== authPin){ aureumToast('Incorrect PIN for ' + authEmp.name + '. A shift can only be closed with an administrator or shop manager PIN.', 'danger'); return; }
+    // the administrator's / shop manager's PIN was checked on the first screen
+    const authEmp = closeAuth;
+    if(!authEmp){ aureumToast('Enter the administrator or shop manager PIN first.', 'danger'); return; }
     const counted = parseFloat(document.getElementById('shiftCountedCash').value);
     if(isNaN(counted) || counted < 0){ aureumToast('Enter the counted cash amount before closing.', 'danger'); return; }
     const closedAt = new Date().toISOString();

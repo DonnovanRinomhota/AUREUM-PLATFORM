@@ -1,5 +1,9 @@
 # Changelog
 
+## v102 — Close Shift simplified: one PIN, one screen
+- Press Close shift → enter the administrator / shop manager PIN **once** → one screen with the figures, refunds, Counted cash, the live Expected / Counted / Difference, an optional note and **Close shift**. The result (with Print report) appears in the same window.
+- That one PIN both authorises and unlocks the figures (no separate unlock PIN, no PIN at the end).
+
 ## v101 — Close Shift is one guided screen (Review → Count → Result)
 - Close Shift is now three steps in one window: **Review** (sales, refunds, expected cash), **Count** (counted cash with a live Expected / Counted / **Difference** slot) and **Result** (difference, totals, Print report, Done).
 - The note when the drawer doesn't balance is now **optional**.
