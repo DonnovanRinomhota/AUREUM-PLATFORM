@@ -1058,6 +1058,9 @@
   .gate-bg{ position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; pointer-events:none; }
   .gate-shade{ position:fixed; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(180deg, rgba(4,20,15,.50), rgba(4,20,15,.74)); }
   .auth-card{ background:rgba(10,28,21,.82) !important; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+/* numbers are typed by hand: no up/down arrows, and the mouse wheel / arrow keys never change them */
+input[type=number]{-moz-appearance:textfield;appearance:textfield;}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;display:none;}
 </style>
 <meta name="description" content="AUREUM Back Office — manage products, stock, staff, purchases and reports for your shops.">
 <meta name="theme-color" content="#0A1B16">
@@ -3199,6 +3202,10 @@
 <script src="/fiscal/devices/local-connector.js"></script>
 <script src="/vendor/xlsx.full.min.js"></script>
 <script>
+/* manual number entry only: stop the wheel and the arrow keys from changing a number field */
+document.addEventListener('wheel', function(e){ var t = e.target; if(t && t.tagName === 'INPUT' && t.type === 'number' && document.activeElement === t) t.blur(); }, { capture:true, passive:true });
+document.addEventListener('keydown', function(e){ var t = e.target; if(t && t.tagName === 'INPUT' && t.type === 'number' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) e.preventDefault(); }, true);
+
   /* ===== AUREUM CLOUD BACKEND (Supabase: Postgres + Auth) =====
      Fill in your own project's URL + public anon key below (Project
      Settings → API in your Supabase dashboard). Run supabase-schema.sql

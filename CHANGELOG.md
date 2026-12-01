@@ -1,5 +1,8 @@
 # Changelog
 
+## v99 — Back Office number fields are manual entry only
+- Removed the up/down arrows on all number fields (prices, quantities, etc.); the mouse wheel and Up/Down keys no longer change a number. Type the value.
+
 ## v98 — Download PDF on opened Purchase Orders, GRNs and Stock Adjustments
 - Opening a saved purchase order, goods received note or stock adjustment now shows **Download PDF** (next to Print labels). Transfers already had it.
 
