@@ -389,6 +389,14 @@
   .stmt .st-count input{ width:100%; box-sizing:border-box; text-align:right; font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:500; padding:12px 14px; margin:0; border-radius:12px; }
   .stmt .st-count input{ -moz-appearance:textfield; appearance:textfield; }
   .stmt .st-count input::-webkit-inner-spin-button,.stmt .st-count input::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
+  .stmt .st-card{ display:flex; justify-content:space-between; align-items:center; gap:14px; padding:14px 16px; margin-top:10px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,0.03); }
+  .stmt .st-card .nm{ font-size:14.5px; font-weight:600; color:var(--ivory); }
+  .stmt .st-card .nm span{ font-weight:400; color:var(--sage); font-size:12.5px; margin-left:6px; }
+  .stmt .st-card .meta{ font-size:12.5px; color:var(--sage); line-height:1.6; margin-top:3px; }
+  .stmt .st-card .meta b{ color:var(--ivory-dim); font-weight:500; }
+  .stmt .st-card .pager-btn{ flex:none; height:38px; padding:0 18px; border-radius:10px; }
+  .stmt .st-warn{ font-size:12.5px; line-height:1.55; color:#ffd9a0; background:rgba(227,154,75,.09); border:1px solid rgba(227,154,75,.45); border-radius:12px; padding:11px 14px; margin-bottom:14px; }
+  .stmt .st-note{ font-size:13px; line-height:1.6; color:var(--sage); padding:4px 0 2px; }
   .stmt .st-diff{ display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,0.03); font-size:14px; font-weight:600; color:var(--ivory); }
   .stmt .st-diff .v{ font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
   .stmt .st-diff[data-state="ok"]{ background:rgba(231,199,102,0.10); border-color:rgba(231,199,102,0.35); } .stmt .st-diff[data-state="ok"] .v{ color:var(--gold-bright); }
@@ -3173,6 +3181,7 @@ async function restoreOnlineSession(){
     try{ updateReceiptSyncChip(); }catch(e){}
     const title = document.querySelector('#receiptOverlay .modal-head .title');
     if(title) title.textContent = fromHistory ? (sale.refund ? 'Refund receipt' : 'Receipt') : 'Sale Complete';
+    { const pb = document.getElementById('receiptPrintBtn'); if(pb) pb.textContent = 'Print Receipt'; }
     document.getElementById('receiptCloseBtn').textContent = fromHistory ? 'Close' : 'New Sale';
     document.getElementById('receiptEmailBtn').style.display = settingOn('stReceiptEmail', true) ? '' : 'none';
     // Refunding starts from the receipt itself — managers/admins pick WHICH items and how many
@@ -3604,7 +3613,27 @@ async function restoreOnlineSession(){
     shownSale = sale;
   }
   document.getElementById('receiptCloseBtn').addEventListener('click', ()=> closeModal('receiptOverlay'));
-  document.getElementById('receiptPrintBtn').addEventListener('click', ()=> window.print());
+  /* Shift reports print from their own clean document (80 mm, black on white) in a hidden frame, so what comes out of the printer
+     is exactly the report — never the dark screen. A paired USB receipt printer is used first when there is one. */
+  function shiftPrintDoc(c){
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Shift report</title><style>
+      @page{ size:80mm auto; margin:4mm; }
+      *{ box-sizing:border-box; } html,body{ margin:0; background:#fff; color:#000; }
+      body{ width:72mm; font:12px/1.45 Arial,Helvetica,sans-serif; }
+      .r-center{ text-align:center; } .r-brand{ font-weight:700; font-size:15px; letter-spacing:.04em; }
+      .r-sub{ font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; margin:8px 0 3px; font-weight:700; }
+      .r-row{ display:flex; justify-content:space-between; gap:8px; padding:1.5px 0; } .r-row span:last-child{ white-space:nowrap; text-align:right; }
+      .r-dash{ border-top:1px dashed #000; margin:7px 0; }
+    </style></head><body>${shiftReportHtml(c)}</body></html>`;
+  }
+  function printShiftReport(c){
+    if(!c) return;
+    if(typeof usbPrinterDevice !== 'undefined' && usbPrinterDevice){ printToThermalPrinter({ __shiftReport: true, ...c }); return; }
+    const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    f.onload = () => { try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ aureumToast('Could not open the print window on this device.', 'danger'); } setTimeout(() => f.remove(), 60000); };
+    f.srcdoc = shiftPrintDoc(c); document.body.appendChild(f);
+  }
+  document.getElementById('receiptPrintBtn').addEventListener('click', ()=> { if(lastSale && lastSale.__shiftReport) printShiftReport(lastSale); else window.print(); });
   document.getElementById('receiptEmailBtn').addEventListener('click', emailReceipt);
   document.getElementById('thermalPrintBtn').addEventListener('click', ()=> printToThermalPrinter(lastSale));
   document.getElementById('thermalPrintBtnBt').addEventListener('click', ()=> printToThermalPrinterBluetooth(lastSale));
@@ -4559,13 +4588,14 @@ async function restoreOnlineSession(){
     document.querySelector('#receiptOverlay .modal-head .title').textContent = title;
     document.getElementById('receiptCloseBtn').textContent = opts.gateAfter ? 'Done' : 'Close';
     document.getElementById('receiptRefundBtn').style.display = 'none';
+    document.getElementById('receiptPrintBtn').textContent = 'Print report';
     pendingGateAfterReport = !!opts.gateAfter;
     openModal('receiptOverlay');
   }
 
   /* Sales / refund / expected-cash figures are for managers and administrators. Anyone else sees them only
      after a manager or administrator enters their own PIN. */
-  let shiftFiguresUnlocked = false;
+  let shiftFiguresUnlocked = false, shiftAuthBy = null;
   const authorisers = () => EMPLOYEES.filter(e => e.active !== false && BACK_OFFICE_ROLES.includes(e.role));
   const authoriserFieldsHtml = p => `
       <div class="field-label">Authorised by</div>
@@ -4584,42 +4614,53 @@ async function restoreOnlineSession(){
   /* ---- the Shift panel (summary, close, closed shifts, sign out) ---- */
   function openShiftPanel(keepUnlocked){
     if(!activeShop || !activeEmployee){ openShiftGate(); return; }
-    if(keepUnlocked !== true) shiftFiguresUnlocked = false;
+    if(keepUnlocked !== true){ shiftFiguresUnlocked = false; shiftAuthBy = null; }
     const showFigures = canManage() || shiftFiguresUnlocked;
     const sh = currentShift(), body = document.getElementById('shiftPanelBody'), act = document.getElementById('shiftPanelActions');
-    document.getElementById('shiftPanelTitle').textContent = sh ? `Shift ${sh.id} · ${activeShop}` : `Shift · ${activeShop}`;
+    document.getElementById('shiftPanelTitle').textContent = showFigures ? (sh ? `Shift ${sh.id} · ${activeShop}` : `Shift · ${activeShop}`) : 'Shift';
+    const row = (l, r, cls) => `<div class="st-row${cls ? ' ' + cls : ''}"><span>${l}</span><span class="v">${r}</span></div>`;
     let html = '';
-    if(!sh){
-      html += `<div class="shift-note">You have no open shift at ${escHtml(activeShop)}. A new one starts automatically with your next sale.</div>`;
+    if(!showFigures){
+      // first view: Authorised by + PIN — the shift figures open once an administrator / shop manager has entered theirs
+      html = `<div class="stmt"><div class="st-title">Shift at ${escHtml(activeShop)}</div>
+        <div class="st-sub">Enter the PIN of an Administrator or Shop Manager to open the shift figures.</div>
+        <div style="margin-top:16px;">${authoriserFieldsHtml('spAuth')}</div></div>`;
+    } else if(!sh){
+      html = `<div class="stmt"><div class="st-sub">You have no open shift at ${escHtml(activeShop)}. A new one starts automatically with your next sale.</div></div>`;
     } else {
       const s = computeShiftSummary(sh), old = !sameDay(new Date(sh.openedAt), new Date());
-      html += `
-        ${old ? `<div class="shift-note warn">⚠ Your shift was opened on an earlier day and hasn't been closed. Your sales keep adding to it. Close it when your work period is over.</div>` : ''}
-        <div class="sp-meta">Cashier <b>${escHtml(shiftOwnerName(sh))}</b> · opened <b>${fmtDT(sh.openedAt)}</b><br>
-          Running for <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b> · Opening float <b>${money(sh.openingFloat)}</b></div>
-        ${showFigures ? `<div class="tender-row"><span>Sales (${s.transactionCount})</span><span class="mono">${money(s.grossSales)}</span></div>
-        <div class="tender-row"><span>Refunds (${s.refundsCount})</span><span class="mono">-${money(s.refunds)}</span></div>
-        <div class="tender-row" style="font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;"><span>Net sales</span><span class="mono">${money(s.netSales)}</span></div>
-        <div class="tender-row" style="color:var(--gold-bright);"><span>Expected cash in drawer</span><span class="mono">${money(s.expectedCash)}</span></div>` : lockedFiguresHtml('spUnlock', true, 'spAuth')}`;
+      html = `<div class="stmt">
+        ${old ? `<div class="st-warn">⚠ This shift was opened on an earlier day and hasn't been closed. Sales keep adding to it — close it when the work period is over.</div>` : ''}
+        <div class="st-title">${escHtml(shiftOwnerName(sh))}</div>
+        <div class="st-sub">Opened ${fmtDT(sh.openedAt)} · running ${fmtDuration(Date.now() - new Date(sh.openedAt))}</div>
+        <div class="st-sec">Shift so far</div>
+        ${row('Opening float', money(sh.openingFloat))}
+        ${row('Sales (' + s.transactionCount + ')', money(s.grossSales))}
+        ${row('Refunds (' + s.refundsCount + ')', '-' + money(s.refunds))}
+        ${row('Net sales', money(s.netSales), 'strong')}
+        ${row('Expected cash in drawer', money(s.expectedCash), 'strong')}
+      </div>`;
     }
     // managers / admins can see — and close — the other cashiers' open shifts at this shop
-    const others = canManage() ? OPEN_SHIFTS.filter(s => s.shop === activeShop && s !== sh) : [];
+    const others = (showFigures && canManage()) ? OPEN_SHIFTS.filter(o => o.shop === activeShop && o !== sh) : [];
     if(others.length){
-      html += `<div class="sp-sec">Other cashiers' open shifts here</div>` + others.map(o => {
+      html += `<div class="stmt"><div class="st-sec">Other open shifts</div>` + others.map(o => {
         const os = computeShiftSummary(o), oldO = !sameDay(new Date(o.openedAt), new Date());
-        return `<div class="other-shift"><div><div class="nm">${escHtml(shiftOwnerName(o))} <span class="sub">· ${o.id}</span></div>
-          <div class="sub">Since ${fmtDT(o.openedAt)}${oldO ? ' <span style="color:#E39A4B">· earlier day, not closed</span>' : ''}<br>Net ${money(os.netSales)} · expected cash ${money(os.expectedCash)}</div></div>
-          <div class="pager-btn" data-close-shift="${escHtml(o.uid)}" style="height:36px;">Close…</div></div>`;
-      }).join('');
+        return `<div class="st-card"><div><div class="nm">${escHtml(shiftOwnerName(o))}<span>${escHtml(o.id)}</span></div>
+          <div class="meta">Since ${fmtDT(o.openedAt)}${oldO ? ' · <span style="color:#E39A4B">earlier day, not closed</span>' : ''}<br>Net <b>${money(os.netSales)}</b> · Expected cash <b>${money(os.expectedCash)}</b></div></div>
+          <div class="pager-btn" data-close-shift="${escHtml(o.uid)}">Close…</div></div>`;
+      }).join('') + '</div>';
     }
     body.innerHTML = html;
-    act.innerHTML =
-      (sh && showFigures ? `<div class="modal-btn ghost" id="spPrint">Print summary</div>` : '') +
-      (sh ? `<div class="modal-btn solid" id="spClose">Close my shift…</div>` : '') +
-      (canManage() ? `<div class="modal-btn ghost" id="spHistory">Closed shifts</div>` : '') +
-      `<div class="modal-btn ghost" id="spSignOut" style="flex:1 1 100%;">Sign out — my shift stays open</div>`;
+    act.innerHTML = !showFigures
+      ? `<div class="modal-btn solid" id="spUnlock" style="flex:1 1 100%;">Continue</div><div class="modal-btn ghost" id="spSignOut" style="flex:1 1 100%;">Sign out — my shift stays open</div>`
+      : ((sh ? `<div class="modal-btn ghost" id="spPrint">Print summary</div>` : '') +
+         (sh ? `<div class="modal-btn solid" id="spClose">Close my shift…</div>` : '') +
+         (canManage() ? `<div class="modal-btn ghost" id="spHistory">Closed shifts</div>` : '') +
+         `<div class="modal-btn ghost" id="spSignOut" style="flex:1 1 100%;">Sign out — my shift stays open</div>`);
     const on = (id, fn) => { const el = document.getElementById(id); if(el) el.addEventListener('click', fn); };
-    on('spUnlock', ()=>{ if(verifyAuthoriser('spAuth')){ shiftFiguresUnlocked = true; openShiftPanel(true); } });
+    on('spUnlock', ()=>{ const emp = verifyAuthoriser('spAuth'); if(emp){ shiftFiguresUnlocked = true; shiftAuthBy = emp; openShiftPanel(true); } });
+    const pinEl = document.getElementById('spAuthPin'); if(pinEl) pinEl.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('spUnlock').click(); } });
     on('spPrint', ()=>{ closeModal('shiftOverlay'); showShiftReport({ ...sh, ...computeShiftSummary(sh), __live: true }, 'Shift summary'); });
     on('spClose', ()=>{ closeModal('shiftOverlay'); openShiftCloseModal(sh); });
     on('spHistory', ()=>{ closeModal('shiftOverlay'); openClosedShifts(); });
@@ -4722,8 +4763,9 @@ async function restoreOnlineSession(){
     document.getElementById('shiftAuthPin').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('shiftCloseNext').click(); } });
     closeAuth = null; closeStepFn = step; refreshFigures(); step(0);
     // an Administrator / Shop Manager is already signed in with their PIN: no second PIN, straight to the statement
-    if(activeEmployee && BACK_OFFICE_ROLES.includes(activeEmployee.role)){
-      closeAuth = activeEmployee; figuresShown = true; closeFiguresShown = true; refreshFigures(); step(2);
+    const preAuth = (activeEmployee && BACK_OFFICE_ROLES.includes(activeEmployee.role)) ? activeEmployee : (shiftFiguresUnlocked ? shiftAuthBy : null);
+    if(preAuth){
+      closeAuth = preAuth; figuresShown = true; closeFiguresShown = true; refreshFigures(); step(2);
       setTimeout(() => { const c = document.getElementById('shiftCountedCash'); if(c) c.focus(); }, 80);
     }
     openModal('shiftCloseOverlay');
@@ -4759,7 +4801,7 @@ async function restoreOnlineSession(){
       const off = Math.abs(closure.variance) >= 0.01;
       document.getElementById('csp3').innerHTML = closeStatementHtml(sh, closure, { closure }) + (closure.notes ? `<div class="shift-note" style="margin-top:8px;">Note: ${escHtml(closure.notes)}</div>` : '');
       closeStepFn(3);
-      document.getElementById('shiftClosePrint').onclick = () => showShiftReport(closure, 'Shift report');
+      document.getElementById('shiftClosePrint').onclick = () => printShiftReport(closure);
       document.getElementById('shiftCloseDone').onclick = () => { closeModal('shiftCloseOverlay'); if(closingOwn) signOutOfTill(); };
     }
     else {

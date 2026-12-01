@@ -1,5 +1,11 @@
 # Changelog
 
+## v105 — Shift panel: PIN first, premium layout, one PIN for the whole close, reliable printing
+- Pressing **Shift** now opens on **Authorised by + PIN** (cashier accounts); after it passes, the shift figures open in the same premium layout as Close Shift. Administrators / Shop Managers who are already signed in go straight to the figures.
+- **Close my shift** (and closing another cashier's shift) no longer asks for a PIN again once it was entered in the Shift panel.
+- "Other open shifts" is now a clean card per cashier (name, shift, since, net, expected cash, Close…).
+- **Printing:** shift reports print from their own clean 80 mm black-on-white document (the Print report button prints directly); a paired USB receipt printer is used first when there is one.
+
 ## v104 — Close Shift: no second PIN for managers, premium layout, no refund list
 - An Administrator / Shop Manager who is already signed in is **not asked for a PIN** again when closing a shift — it opens straight on the statement. A cashier closing their own shift still needs a manager's PIN once.
 - New typography and spacing: clear title, gold section headings, hairline rows, large Actual-cash field and a colour-coded Difference card.
