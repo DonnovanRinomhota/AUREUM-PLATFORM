@@ -4425,6 +4425,18 @@ async function restoreOnlineSession(){
     openShiftGate();
   }
 
+  /* A refund belongs to the shift whose drawer the original sale went into, as long as that shift was still open when the
+     refund was made (so a manager refunding a cashier's sale shows it on the CASHIER's shift report). If that shift was
+     already closed, it stays on the shift of the person who processed it. */
+  function refundHomeShiftId(r){
+    if(!r.refund || !r.refundOfKey) return r.shiftId;
+    const sale = RECEIPTS.find(x => !x.refund && receiptKey(x) === r.refundOfKey);
+    if(!sale || !sale.shiftId || sale.shiftId === r.shiftId) return r.shiftId;
+    if(OPEN_SHIFTS.some(x => x.id === sale.shiftId)) return sale.shiftId;
+    const cl = SHIFT_CLOSURES.find(c => c.shiftId === sale.shiftId);
+    if(cl && cl.closedAt && new Date(cl.closedAt) > new Date(r.dateTime)) return sale.shiftId;
+    return r.shiftId;
+  }
   /* ---- what a shift has taken so far (works for open and closed shifts) ---- */
   function computeShiftSummary(shift, endIso){
     const start = new Date(shift.openedAt).getTime(), end = endIso ? new Date(endIso).getTime() : Infinity;
@@ -4432,25 +4444,26 @@ async function restoreOnlineSession(){
     // shop + cashier + time.
     const owner = shiftOwnerName(shift);
     const rs = RECEIPTS.filter(r => {
+      if(r.refund){ const h = refundHomeShiftId(r); if(h) return h === shift.id; }
       if(r.shiftId) return r.shiftId === shift.id;
       const t = new Date(r.dateTime).getTime();
       return r.shop === shift.shop && r.employee === owner && t >= start && t <= end;
     });
     const by = { cash:0, card:0, mobile:0, other:0 };
     let refunds = 0, refundsCount = 0, cashRefunds = 0, tax = 0, discounts = 0, count = 0;
-    const emp = {};
+    const emp = {}, refundList = [];
     rs.forEach(r => {
       // a split payment counts each method separately (its cash part is what goes in / out of the drawer)
       const parts = (Array.isArray(r.payments) && r.payments.length) ? r.payments : [{ label: r.payment, amount: r.total }];
       const bucketOf = lab => { const k = String(lab || '').toLowerCase(); return ['cash','card','mobile'].includes(k) ? k : 'other'; };
       const e = emp[r.employee] = emp[r.employee] || { name: r.employee, sales: 0, count: 0, refunds: 0 };
-      if(r.refund){ refunds += r.total; refundsCount++; parts.forEach(x => { if(bucketOf(x.label) === 'cash') cashRefunds += Number(x.amount) || 0; }); tax -= (r.tax || 0); discounts -= (r.discountAmount || 0); e.refunds += r.total; }
+      if(r.refund){ refunds += r.total; refundsCount++; refundList.push({ id: r.id, of: r.refundOf || '', total: r.total, by: r.employee, at: r.dateTime, payment: r.payment }); parts.forEach(x => { if(bucketOf(x.label) === 'cash') cashRefunds += Number(x.amount) || 0; }); tax -= (r.tax || 0); discounts -= (r.discountAmount || 0); e.refunds += r.total; }
       else { parts.forEach(x => { by[bucketOf(x.label)] += Number(x.amount) || 0; }); count++; tax += (r.tax || 0); discounts += (r.discountAmount || 0); e.sales += r.total; e.count++; }
     });
     const gross = by.cash + by.card + by.mobile + by.other;
     const openingFloat = Number(shift.openingFloat) || 0;
     return { cashSales: by.cash, cardSales: by.card, mobileSales: by.mobile, otherSales: by.other, grossSales: gross,
-             refunds, refundsCount, cashRefunds, netSales: gross - refunds, tax, discounts, transactionCount: count,
+             refunds, refundsCount, cashRefunds, netSales: gross - refunds, tax, discounts, transactionCount: count, refundList,
              openingFloat, expectedCash: openingFloat + by.cash - cashRefunds, salesByEmployee: Object.values(emp) };
   }
 
@@ -4481,6 +4494,10 @@ async function restoreOnlineSession(){
       row('Counted cash', money(c.countedCash), true);
       const v = c.variance || 0;
       row('Difference', Math.abs(v) < 0.01 ? 'Balanced' : (v > 0 ? 'Over ' : 'Short ') + money(Math.abs(v)), true);
+    }
+    if(c.refundList && c.refundList.length){
+      L.push({ t:'sep' }); L.push({ t:'sec', text:'REFUNDS' });
+      c.refundList.forEach(x => row(`${x.id}${x.of ? ' of ' + x.of : ''} · ${x.by || ''}`, '-' + money(x.total)));
     }
     if(c.salesByEmployee && c.salesByEmployee.length > 1){      // only older, shared shifts have more than one cashier
       L.push({ t:'sep' }); L.push({ t:'sec', text:'BY CASHIER' });
@@ -4593,7 +4610,7 @@ async function restoreOnlineSession(){
   }
 
   /* ---- closing a shift (managers / administrators) ---- */
-  let closeTargetUid = null;
+  let closeTargetUid = null, closeFiguresShown = false;
   function openShiftCloseModal(target){
     const sh = target || currentShift();
     if(!sh){ aureumToast('There is no open shift to close.', 'danger'); return; }
@@ -4608,11 +4625,12 @@ async function restoreOnlineSession(){
       <div class="tender-row"><span>Other</span><span class="mono">${money(s.otherSales)}</span></div>
       <div class="tender-row"><span>Refunds (${s.refundsCount})</span><span class="mono">-${money(s.refunds)}</span></div>
       <div class="tender-row" style="font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;"><span>Net sales (${s.transactionCount} sale${s.transactionCount===1?'':'s'})</span><span class="mono">${money(s.netSales)}</span></div>
+      ${(s.refundList && s.refundList.length) ? `<div class="sp-sec">Refunds on this shift</div>` + s.refundList.map(x => `<div class="tender-row"><span>${escHtml(x.id)}${x.of ? ' · of No. ' + escHtml(x.of) : ''} · by ${escHtml(x.by || '')}</span><span class="mono">-${money(x.total)}</span></div>`).join('') : ''}
       <div class="sp-sec">Cash drawer</div>
       <div class="tender-row"><span>Opening float</span><span class="mono">${money(s.openingFloat)}</span></div>
       <div class="tender-row"><span>+ Cash sales − cash refunds</span><span class="mono">${money(s.cashSales - s.cashRefunds)}</span></div>
       <div class="tender-row" style="color:var(--gold-bright);"><span>Expected cash in drawer</span><span class="mono">${money(s.expectedCash)}</span></div>`;
-    let figuresShown = canManage();
+    let figuresShown = canManage(); closeFiguresShown = figuresShown;
     document.getElementById('shiftCloseBody').innerHTML = `
       <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}<br>Opened <b>${fmtDT(sh.openedAt)}</b> · running <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b></div>
       <div id="shiftFigures">${figuresShown ? figuresHtml : ''}</div>
@@ -4628,7 +4646,7 @@ async function restoreOnlineSession(){
       <div class="field-label">Their PIN</div>
       <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:0;">`;
     const lockBox = () => { if(!figuresShown){ document.getElementById('shiftFigures').innerHTML = `<div class="shift-note">🔒 Sales, refunds and the expected cash are hidden. Count the drawer below. A manager or administrator unlocks the figures with their PIN (boxes at the bottom).</div><div class="pager-btn" id="shiftUnlockBtn" style="height:36px;display:inline-flex;">Unlock figures</div>`;
-      document.getElementById('shiftUnlockBtn').addEventListener('click', ()=>{ if(verifyAuthoriser('shiftAuth')){ figuresShown = true; document.getElementById('shiftFigures').innerHTML = figuresHtml; document.getElementById('shiftCountedCash').dispatchEvent(new Event('input')); } }); } };
+      document.getElementById('shiftUnlockBtn').addEventListener('click', ()=>{ if(verifyAuthoriser('shiftAuth')){ figuresShown = true; closeFiguresShown = true; document.getElementById('shiftFigures').innerHTML = figuresHtml; document.getElementById('shiftCountedCash').dispatchEvent(new Event('input')); } }); } };
     lockBox();
     document.getElementById('shiftCountedCash').addEventListener('input', function(){
       const counted = parseFloat(this.value), row = document.getElementById('shiftVarianceRow'), req = document.getElementById('shiftNoteReq');
@@ -4636,7 +4654,7 @@ async function restoreOnlineSession(){
       if(isNaN(counted)){ row.textContent = ''; req.textContent = ''; return; }
       const v = counted - s.expectedCash, off = Math.abs(v) >= 0.01;
       row.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
-      row.textContent = off ? `${v > 0 ? 'Over' : 'Short'} by ${money(Math.abs(v))}` : 'Balanced ✓';
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;"><span>Expected ${money(s.expectedCash)}</span><span>Counted ${money(counted)}</span></div><div style="font-weight:700;font-size:15px;margin-top:2px;">${off ? `${v > 0 ? 'Over' : 'Short'} by ${money(Math.abs(v))}` : 'Balanced ✓'}</div>`;
       req.textContent = off ? '(required — explain the difference)' : '';
     });
     openModal('shiftCloseOverlay');
@@ -4672,7 +4690,7 @@ async function restoreOnlineSession(){
     closeModal('shiftCloseOverlay');
     renderShiftBtn();
     // closing your own shift ends your session after the report; a manager closing someone else's carries on working
-    if(canManage()){ showShiftReport(closure, 'Shift closed', { gateAfter: closingOwn }); }
+    if(canManage() || closeFiguresShown){ showShiftReport(closure, 'Shift closed', { gateAfter: closingOwn }); }
     else {   // someone without manager access never sees the day's totals — they are saved for the manager
       aureumToast(`Shift ${sh.id} closed and saved. The figures are only visible to a manager or administrator.`, 'ok');
       if(closingOwn) signOutOfTill();

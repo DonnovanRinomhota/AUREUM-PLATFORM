@@ -1,5 +1,10 @@
 # Changelog
 
+## v100 — shift closing: refunds now show on the cashier's shift; clearer close screen
+- **Bug fixed:** a refund made by an administrator/manager was filed under *their* shift, so the cashier's shift report (and its expected cash) missed it. A refund now belongs to the shift whose drawer the sale went into, while that shift is still open. Older refunds are re-attributed the same way. Shifts already closed are not changed.
+- Close screen lists the refunds (number, original sale, who processed) and shows Expected / Counted / Difference together as you type.
+- The shift report has a REFUNDS section; after closing, anyone who saw the figures gets the report with Print and the difference (no more silent log-out).
+
 ## v99 — Back Office number fields are manual entry only
 - Removed the up/down arrows on all number fields (prices, quantities, etc.); the mouse wheel and Up/Down keys no longer change a number. Type the value.
 
