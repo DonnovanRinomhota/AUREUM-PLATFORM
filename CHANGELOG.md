@@ -1,5 +1,9 @@
 # Changelog
 
+## v103 — Close Shift laid out as a statement (like the reference screens)
+- After the authorised PIN, one statement screen: **Cash drawer** (Starting cash, Cash payments, Cash refunds, Expected cash amount, Actual cash amount [type it here], **Difference** live) then **Sales summary** (Gross sales, Refunds, Discounts, Net sales, by payment method, number of sales) and the refund list. Optional note below.
+- After closing, the same statement is shown with Closed time, the final Actual cash and Difference, plus Print report.
+
 ## v102 — Close Shift simplified: one PIN, one screen
 - Press Close shift → enter the administrator / shop manager PIN **once** → one screen with the figures, refunds, Counted cash, the live Expected / Counted / Difference, an optional note and **Close shift**. The result (with Print report) appears in the same window.
 - That one PIN both authorises and unlocks the figures (no separate unlock PIN, no PIN at the end).

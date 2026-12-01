@@ -4614,6 +4614,27 @@ async function restoreOnlineSession(){
   }
 
   /* ---- closing a shift (managers / administrators) ---- */
+  /* The shift statement: Cash drawer → Expected / Actual / Difference, then the Sales summary. Used on the close screen
+     (Actual is typed in) and on the result (Actual and Difference are final). */
+  function closeStatementHtml(sh, s, o){
+    o = o || {};
+    const row = (l, r, bold, id) => `<div class="tender-row"${bold ? ' style="font-weight:700;"' : ''}><span>${l}</span><span class="mono"${id ? ` id="${id}"` : ''}>${r}</span></div>`;
+    const sec = t => `<div class="sp-sec">${t}</div>`;
+    const c = o.closure, diffTxt = v => Math.abs(v) < 0.01 ? 'Balanced ✓' : (v > 0 ? 'Over ' : 'Short ') + money(Math.abs(v));
+    let h = row('Shift opened: ' + escHtml(shiftOwnerName(sh)), fmtDT(sh.openedAt));
+    if(c) h += row('Closed: ' + escHtml(c.closedBy || ''), fmtDT(c.closedAt));
+    h += sec('Cash drawer') + row('Starting cash', money(s.openingFloat)) + row('Cash payments', money(s.cashSales)) + row('Cash refunds', money(s.cashRefunds)) + row('Expected cash amount', money(s.expectedCash), true);
+    if(c){
+      h += row('Actual cash amount', money(c.countedCash)) + `<div class="tender-row" style="font-weight:700;color:${Math.abs(c.variance) >= 0.01 ? 'var(--danger)' : 'var(--gold-bright)'};"><span>Difference</span><span class="mono">${diffTxt(c.variance)}</span></div>`;
+    } else {
+      h += `<div class="tender-row"><span>Actual cash amount</span><input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00" style="margin:0;width:120px;text-align:right;"></div>
+        <div class="tender-row" style="font-weight:700;"><span>Difference</span><span class="mono" id="sdDiff">—</span></div>`;
+    }
+    h += sec('Sales summary') + row('Gross sales', money(s.grossSales), true) + row('Refunds (' + (s.refundsCount || 0) + ')', '-' + money(s.refunds)) + row('Discounts', money(s.discounts)) + row('Net sales', money(s.netSales), true) +
+      row('Cash', money(s.cashSales)) + row('Card', money(s.cardSales)) + row('Mobile', money(s.mobileSales)) + (s.otherSales ? row('Other', money(s.otherSales)) : '') + row('Number of sales', String(s.transactionCount || 0));
+    if(s.refundList && s.refundList.length) h += sec('Refunds') + s.refundList.map(x => row(escHtml(x.id) + (x.of ? ' · of No. ' + escHtml(x.of) : '') + ' · ' + escHtml(x.by || ''), '-' + money(x.total))).join('');
+    return h;
+  }
   let closeTargetUid = null, closeFiguresShown = false, closeStep = 1, closeStepFn = () => {}, closeAuth = null;
   function openShiftCloseModal(target){
     const sh = target || currentShift();
@@ -4653,35 +4674,25 @@ async function restoreOnlineSession(){
         <input type="password" inputmode="numeric" autocomplete="off" id="shiftAuthPin" class="auth-field" placeholder="PIN" style="margin-bottom:0;">
       </div>
       <div id="csp1">
-        <div class="sp-meta">Shift <b>${sh.id}</b> · cashier <b>${escHtml(shiftOwnerName(sh))}</b>${mine ? '' : ' <span style="color:#E39A4B">(you are closing someone else\'s shift)</span>'}<br>Opened <b>${fmtDT(sh.openedAt)}</b> · running <b>${fmtDuration(Date.now() - new Date(sh.openedAt))}</b></div>
         <div id="shiftFigures"></div>
       </div>
       <div id="csp2" style="display:none;">
-        <div class="field-label">Counted cash (actual)</div>
-        <input type="number" min="0" step="0.01" id="shiftCountedCash" class="auth-field" placeholder="0.00" style="margin-bottom:8px;">
-        <div id="shiftDiffBox" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px;">
-          <div class="tender-row"><span>Expected cash</span><span class="mono" id="sdExpected">—</span></div>
-          <div class="tender-row"><span>Counted cash</span><span class="mono" id="sdCounted">—</span></div>
-          <div class="tender-row" style="font-weight:700;font-size:15px;border-top:1px solid var(--line);padding-top:8px;margin-top:6px;"><span>Difference</span><span class="mono" id="sdDiff">—</span></div>
-        </div>
-        <div id="shiftVarianceRow" style="font-size:12.5px;margin-bottom:6px;color:var(--sage);"></div>
         <div class="field-label" style="margin-top:10px;">Note (optional)</div>
         <textarea id="shiftCloseNotes" class="modal-field" rows="2" placeholder="e.g. $2 short, likely a rounding error"></textarea>
       </div>
       <div id="csp3" style="display:none;"></div>`;
     const refreshFigures = () => {
-      document.getElementById('shiftFigures').innerHTML = figuresShown ? figuresHtml : `<div class="shift-note">🔒 Sales, refunds and the expected cash are hidden. Continue to count the drawer; a manager or administrator can unlock the figures with their PIN in the next step.</div>`;
-      document.getElementById('shiftCountedCash').dispatchEvent(new Event('input'));
+      const keep = (document.getElementById('shiftCountedCash') || {}).value || '';
+      document.getElementById('shiftFigures').innerHTML = closeStatementHtml(sh, s);
+      const inp = document.getElementById('shiftCountedCash'); inp.value = keep; inp.addEventListener('input', onCount); onCount.call(inp);
     };
-    document.getElementById('shiftCountedCash').addEventListener('input', function(){
-      const counted = parseFloat(this.value), exp = document.getElementById('sdExpected'), cnt = document.getElementById('sdCounted'), dif = document.getElementById('sdDiff');
-      exp.textContent = figuresShown ? money(s.expectedCash) : 'hidden';
-      cnt.textContent = isNaN(counted) ? '—' : money(counted);
-      if(!figuresShown || isNaN(counted)){ dif.textContent = figuresShown ? '—' : 'shown after unlock'; dif.style.color = ''; return; }
+    function onCount(){
+      const counted = parseFloat(this.value), dif = document.getElementById('sdDiff'); if(!dif) return;
+      if(isNaN(counted)){ dif.textContent = '—'; dif.style.color = ''; return; }
       const v = r2(counted - s.expectedCash), off = Math.abs(v) >= 0.01;
       dif.style.color = off ? 'var(--danger)' : 'var(--gold-bright)';
       dif.textContent = off ? `${v > 0 ? 'Over' : 'Short'} ${money(Math.abs(v))}` : 'Balanced ✓';
-    });
+    }
     // one PIN: it authorises the closing AND unlocks the figures; then everything is on one screen
     document.getElementById('shiftCloseNext').onclick = () => {
       const emp = verifyAuthoriser('shiftAuth'); if(!emp) return;
@@ -4721,15 +4732,7 @@ async function restoreOnlineSession(){
     // step 3: the result stays on this same screen (difference, totals, Print); closing your own shift then returns to sign-in
     if(canManage() || closeFiguresShown){
       const off = Math.abs(closure.variance) >= 0.01;
-      document.getElementById('csp3').innerHTML = `
-        <div style="text-align:center;margin:4px 0 12px;"><div style="font-size:13px;color:var(--sage);">Shift ${escHtml(sh.id)} closed · ${escHtml(shiftOwnerName(sh))}</div>
-          <div style="font-size:24px;font-weight:700;margin-top:6px;color:${off ? 'var(--danger)' : 'var(--gold-bright)'};">${off ? (closure.variance > 0 ? 'Over ' : 'Short ') + money(Math.abs(closure.variance)) : 'Balanced ✓'}</div></div>
-        <div class="tender-row"><span>Expected cash</span><span class="mono">${money(closure.expectedCash)}</span></div>
-        <div class="tender-row"><span>Counted cash</span><span class="mono">${money(closure.countedCash)}</span></div>
-        <div class="tender-row" style="font-weight:700;"><span>Difference</span><span class="mono">${off ? (closure.variance > 0 ? '+' : '-') + money(Math.abs(closure.variance)) : money(0)}</span></div>
-        <div class="tender-row" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px;"><span>Net sales (${closure.transactionCount})</span><span class="mono">${money(closure.netSales)}</span></div>
-        <div class="tender-row"><span>Refunds (${closure.refundsCount || 0})</span><span class="mono">-${money(closure.refunds)}</span></div>
-        ${closure.notes ? `<div class="shift-note" style="margin-top:8px;">Note: ${escHtml(closure.notes)}</div>` : ''}`;
+      document.getElementById('csp3').innerHTML = closeStatementHtml(sh, closure, { closure }) + (closure.notes ? `<div class="shift-note" style="margin-top:8px;">Note: ${escHtml(closure.notes)}</div>` : '');
       closeStepFn(3);
       document.getElementById('shiftClosePrint').onclick = () => showShiftReport(closure, 'Shift report');
       document.getElementById('shiftCloseDone').onclick = () => { closeModal('shiftCloseOverlay'); if(closingOwn) signOutOfTill(); };
