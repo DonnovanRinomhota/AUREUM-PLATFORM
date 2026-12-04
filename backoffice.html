@@ -4,6 +4,8 @@
 <script src="/native-bridge.js"></script>
 <script src="/safe-html.js"></script>
 <script src="/countries.js"></script>
+<script src="/money.js"></script>
+<script src="/i18n.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AUREUM — Back Office</title>
@@ -196,6 +198,11 @@
   .bar.gross{ background: linear-gradient(180deg, var(--emerald-light), var(--emerald)); position:relative; }
   .bar-val{ position:absolute; left:50%; bottom:calc(100% + 4px); transform:translateX(-50%); font-size:10.5px; line-height:1; font-weight:600; color:var(--text, #e9e4d4); font-family:'JetBrains Mono',monospace; white-space:nowrap; pointer-events:none; letter-spacing:-.2px; }
   .bars-axis{ display:flex; gap:4px; margin-top:8px; padding:0 4px; }
+  .bars-axis span.ax2{ display:flex; flex-direction:column; align-items:center; gap:2px; line-height:1.15; }
+  .bars-axis span.ax2 b{ font-weight:600; font-size:10.5px; letter-spacing:.02em; color:var(--ivory); opacity:.88; }
+  .bars-axis span.ax2 i{ font-style:normal; font-size:9.5px; color:var(--sage-dim); }
+  .bars-axis span.ax2.we b{ color:var(--gold-bright); }
+  .bars-axis span.ax2.today b{ color:var(--emerald-light); text-decoration:underline; text-underline-offset:3px; }
   .bars-axis span{ flex:1; min-width:0; text-align:center; font-size:10px; color:var(--sage-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
   .donut-wrap{ display:flex; flex-direction:column; align-items:center; gap:18px; }
@@ -380,6 +387,21 @@
   .p-search input{ flex:1; background:transparent; border:none; outline:none; color:var(--ivory); font-family:'Inter'; font-size:13px; }
   .p-search input::placeholder{ color:var(--sage-dim); }
   .p-search .ic{ color:var(--sage); }
+  .p-search .clear-x{ flex:0 0 auto; width:24px; height:24px; border-radius:50%; border:none; background:rgba(255,255,255,.12); color:var(--ivory); font-size:16px; line-height:22px; padding:0; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; -webkit-tap-highlight-color:transparent; }
+  .p-search .clear-x:hover{ background:rgba(255,255,255,.22); }
+  .p-search .clear-x[hidden]{ display:none; }
+  @keyframes pgSlideNext{ from{ opacity:0; transform:translateX(34px); } to{ opacity:1; transform:none; } }
+  @keyframes pgSlidePrev{ from{ opacity:0; transform:translateX(-34px); } to{ opacity:1; transform:none; } }
+  .pg-slide-next{ animation:pgSlideNext .24s ease-out; } .pg-slide-prev{ animation:pgSlidePrev .24s ease-out; }
+  @media (prefers-reduced-motion: reduce){ .pg-slide-next,.pg-slide-prev{ animation:none; } }
+  .auth-lang{ display:flex; align-items:center; justify-content:center; gap:8px; margin-top:16px; font-size:12px; color:var(--sage); }
+  .auth-lang select{ background:transparent; color:var(--ivory); border:1px solid var(--line-strong); border-radius:8px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .auth-lang select option{ background:#10261e; color:#f3efe2; }
+  .lang-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; margin-top:8px; }
+  .lang-opt{ display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--line-strong); border-radius:10px; background:var(--panel); cursor:pointer; text-align:start; color:var(--ivory); font:inherit; }
+  .lang-opt .n{ font-size:15px; font-weight:600; } .lang-opt .e{ font-size:11.5px; color:var(--sage); }
+  .lang-opt.active{ border-color:var(--gold-bright); box-shadow:0 0 0 1px var(--gold-bright) inset; }
+  [dir=rtl] .bars-chart-wrap,[dir=rtl] .donut,[dir=rtl] .mono,[dir=rtl] input[type=number],[dir=rtl] .bars-axis{ direction:ltr; }
   .cat-select{
     background: var(--panel); border:1px solid var(--line); border-radius:10px;
     padding:10px 14px; color:var(--ivory-dim); font-family:'Inter'; font-size:13px; outline:none; cursor:pointer;
@@ -1130,6 +1152,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <div id="authForgotLinkRow" style="text-align:center;margin-top:12px;">
       <span id="authForgotLink" style="font-size:12px;color:var(--sage);cursor:pointer;text-decoration:underline;">Forgot password?</span>
     </div>
+    <div class="auth-lang"><span aria-hidden="true">&#127760;</span><select data-aureum-lang aria-label="Language"></select></div>
     <div id="authBackToSignInRow" style="display:none;text-align:center;margin-top:12px;">
       <span id="authBackToSignIn" style="font-size:12px;color:var(--sage);cursor:pointer;text-decoration:underline;">&larr; Back to sign in</span>
     </div>
@@ -3044,6 +3067,16 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
           </div>
 
           <!-- Help & FAQ -->
+          <div class="settings-panel" id="settings-language">
+            <div class="settings-panel-head">
+              <div class="t">Language</div>
+              <div class="s">Choose the language for menus, buttons and messages. It applies to this device, including the POS checkout opened here.</div>
+            </div>
+            <div class="form-section">
+              <div class="lang-grid" id="stLangGrid" data-notranslate></div>
+            </div>
+          </div>
+
           <div class="settings-panel" id="settings-help">
             <div class="settings-panel-head">
               <div class="t">Help &amp; FAQ</div>
@@ -4031,7 +4064,8 @@ const AureumSync = (function(){
      two panels always agree with each other. */
   function sumBy(arr, fn){ return arr.reduce((s,d)=> s + fn(d), 0); }
   function pctChange(cur, prev){ return prev > 0 ? ((cur-prev)/prev*100) : (cur>0 ? 100 : 0); }
-  function fmtMoney(n){ return curSym() + n.toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+  function fmtMoney(n){ return AureumMoney.exact(n, curSym()); }      // exact to the cent — the same function everywhere, so a total never reads differently in two places
+  const chartColor = i => AureumMoney.chartColor(i);                 // every chart slice gets its own colour/shade
   function fmtCompactMoney(n){
     if(n >= 1000) return curSym() + (n/1000).toFixed(n>=10000?0:1) + 'K';
     return curSym() + Math.round(n).toLocaleString('en-US');
@@ -4088,7 +4122,7 @@ const AureumSync = (function(){
       let guard = 0;
       while(cursor <= end && guard < 31){
         const agg = salesAggregateForRange(cursor, cursor);
-        out.push({ day: `${MONTH_NAMES[cursor.getMonth()]} ${cursor.getDate()}`, gross: agg.netSales, profit: agg.grossProfit });
+        out.push({ day: `${MONTH_NAMES[cursor.getMonth()]} ${cursor.getDate()}`, date: new Date(cursor), gross: agg.netSales, profit: agg.grossProfit });
         cursor.setDate(cursor.getDate()+1);
         guard++;
       }
@@ -4153,7 +4187,7 @@ const AureumSync = (function(){
     document.getElementById('barsGrid').innerHTML = levelsTopDown.map(()=> `<span></span>`).join('');
     // Value on top of each Net-sales bar. Labels are placed left to right and a label is skipped when it would touch the
     // previous one, so a long range stays tidy (the full figure is always in the bar's tooltip). Zero bars get none.
-    const barLabel = v => v >= 1000 ? curSym() + (v/1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : curSym() + (Number.isInteger(v) ? v : (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2).replace(/0$/, '')));
+    const barLabel = v => fmtMoney(v);      // exactly the figure shown in the Net Sales card (no rounding to whole dollars, no 'K')
     const plotW = (document.getElementById('barsWrap').clientWidth || 600) - 8, slotW = plotW / Math.max(1, chartData.length);
     const showLabel = chartData.map(() => false), placed = [];
     chartData.map((d, i) => i).sort((a, b) => chartData[b].gross - chartData[a].gross).forEach(i => {       // biggest bars get their label first
@@ -4168,7 +4202,17 @@ const AureumSync = (function(){
         <div class="bar net" style="height:${Math.max(0,(d.profit/maxVal*100)).toFixed(1)}%" title="Gross profit: ${fmtMoney(d.profit)}"></div>
       </div>
     `).join('');
-    document.getElementById('barsAxis').innerHTML = chartData.map(d => `<span>${d.day}</span>`).join('');
+    {   // day bars: weekday on top, date underneath (Mon / Dec 4); on a crowded chart only every few labels are drawn so it never clusters
+      const loc = (window.AureumI18n && AureumI18n.locale()) || 'en-US', todayKey = new Date().toDateString();
+      const fWd = new Intl.DateTimeFormat(loc, { weekday:'short' }), fMd = new Intl.DateTimeFormat(loc, { month:'short', day:'numeric' }), fFull = new Intl.DateTimeFormat(loc, { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+      const axStep = slotW >= 26 ? 1 : Math.ceil(26 / Math.max(slotW, 1));
+      document.getElementById('barsAxis').innerHTML = chartData.map((d, i) => {
+        if(!d.date) return `<span>${d.day}</span>`;
+        if(i % axStep) return '<span></span>';
+        const dow = d.date.getDay();
+        return `<span class="ax2${dow === 0 || dow === 6 ? ' we' : ''}${d.date.toDateString() === todayKey ? ' today' : ''}" data-notranslate title="${fFull.format(d.date)}"><b>${fWd.format(d.date)}</b><i>${slotW >= 44 ? fMd.format(d.date) : d.date.getDate()}</i></span>`;
+      }).join('');
+    }
 
     const sub = document.getElementById('salesSummarySub');
     if(sub){
@@ -5086,7 +5130,7 @@ const AureumSync = (function(){
   function renderPaginationControls(containerId, totalItems, state, onChange){
     const el = document.getElementById(containerId);
     if(!el) return;
-    if(totalItems === 0){ el.innerHTML = ''; return; }
+    state.total = totalItems; if(totalItems === 0){ el.innerHTML = ''; return; }
     const totalPages = Math.max(1, Math.ceil(totalItems/state.pageSize));
     if(state.page > totalPages) state.page = totalPages;
     if(state.page < 1) state.page = 1;
@@ -6209,6 +6253,47 @@ const AureumSync = (function(){
   })();
   document.getElementById('productHistoryBtn').addEventListener('click', openProductHistory);
   document.getElementById('productSearch').addEventListener('input', renderProducts);
+
+  /* ---- an "x" at the end of every search box: clears the whole text in one tap (Esc does the same) ---- */
+  document.querySelectorAll('.p-search input[type=text]').forEach(input => {
+    if(input.__clearX) return; input.__clearX = true;
+    const wrap = input.parentElement, btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'clear-x'; btn.innerHTML = '&times;'; btn.setAttribute('aria-label', 'Clear search'); btn.title = 'Clear search'; btn.hidden = !input.value;
+    wrap.appendChild(btn);
+    const sync = () => { btn.hidden = !input.value; };
+    ['input','change','focus'].forEach(ev => input.addEventListener(ev, sync));
+    btn.addEventListener('mousedown', e => e.preventDefault());             // keep the keyboard open
+    btn.addEventListener('click', () => { input.value = ''; sync(); input.dispatchEvent(new Event('input', { bubbles:true })); input.focus({ preventScroll:true }); });
+    input.addEventListener('keydown', e => { if(e.key === 'Escape' && input.value){ e.preventDefault(); btn.click(); } });
+  });
+
+  /* ---- Products: swipe left for the next page, right for the previous one ---- */
+  (function(){
+    const body = document.getElementById('productTableBody'); if(!body) return;
+    const panel = body.closest('.table-panel') || body.parentElement;
+    let sx = 0, sy = 0, st = 0, on = false, sc = null, sl = 0;
+    const scroller = el => { while(el && el !== document.body){ if(el.scrollWidth > el.clientWidth + 4){ const ox = getComputedStyle(el).overflowX; if(ox === 'auto' || ox === 'scroll') return el; } el = el.parentElement; } return null; };
+    panel.addEventListener('touchstart', e => {
+      if(e.touches.length !== 1){ on = false; return; }
+      const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
+      on = !e.target.closest('input,select,textarea,button,a,.pagination-row'); sc = scroller(e.target); sl = sc ? sc.scrollLeft : 0;
+    }, { passive:true });
+    panel.addEventListener('touchend', e => {
+      if(!on) return; on = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if(Date.now() - st > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;        // a deliberate, mostly horizontal flick only
+      if(sc){                                                                                              // a table that is wider than the screen scrolls first; swipe pages only from its edge
+        if(sc.scrollLeft !== sl) return;
+        const atL = sc.scrollLeft <= 0, atR = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+        if((dx < 0 && !atR) || (dx > 0 && !atL)) return;
+      }
+      const pages = Math.max(1, Math.ceil((productPageState.total || 0) / productPageState.pageSize)), was = productPageState.page;
+      productPageState.page = dx < 0 ? Math.min(pages, was + 1) : Math.max(1, was - 1);
+      if(productPageState.page === was) return;
+      renderProducts();
+      body.classList.remove('pg-slide-next', 'pg-slide-prev'); void body.offsetWidth; body.classList.add(dx < 0 ? 'pg-slide-next' : 'pg-slide-prev');
+    }, { passive:true });
+  })();
   document.getElementById('productCatFilter').addEventListener('change', function(){
     productCatFilterValue = this.value;
     renderProducts();
@@ -6348,7 +6433,7 @@ const AureumSync = (function(){
     let pieSlices = top5.map((p,i)=>{
       const s = salesByProduct.get(p.id);
       const pct = totalNetAll > 0 ? (s.net / totalNetAll * 100) : 0;
-      return { label:p.name, pct, color:PIE_COLORS[i % PIE_COLORS.length] };
+      return { label:p.name, pct, color:chartColor(i) };
     });
     const top5NetSum = top5.reduce((s,p)=> s + salesByProduct.get(p.id).net, 0);
     const otherPct = totalNetAll > 0 ? ((totalNetAll - top5NetSum) / totalNetAll * 100) : 0;
@@ -6364,7 +6449,7 @@ const AureumSync = (function(){
       if(isDonut){
         const inner = document.createElement('div');
         inner.className = 'donut-inner';
-        inner.innerHTML = `<div class="v">${curSym()}${(totalNetAll/1000).toFixed(1)}K</div><div class="l">Net</div>`;
+        inner.innerHTML = `<div class="v" style="font-size:${fmtMoney(totalNetAll).length > 9 ? 11 : 15}px">${fmtMoney(totalNetAll)}</div><div class="l">Net</div>`;
         pieEl.appendChild(inner);
       }
       legendEl.innerHTML = pieSlices.map(sl=>`
@@ -8826,7 +8911,7 @@ const AureumSync = (function(){
       .filter(r=>r.net > 0).sort((a,b)=>b.net-a.net);
 
     const totalNet = rows.reduce((s,r)=>s+r.net,0);
-    totalEl.textContent = curSym() + totalNet.toFixed(totalNet>=1000?0:2);
+    totalEl.textContent = fmtMoney(totalNet); totalEl.style.fontSize = totalEl.textContent.length > 9 ? '11px' : '';     // exact to the cent (was rounded to whole dollars from 1,000)
 
     if(rows.length === 0){
       donutEl.style.background = 'var(--panel-raised)';
@@ -8838,14 +8923,14 @@ const AureumSync = (function(){
     const gradientParts = rows.map((r,i)=>{
       const pct = totalNet>0 ? (r.net/totalNet*100) : 0;
       const start = acc; acc += pct;
-      return `${palette[i%palette.length]} ${start}% ${acc}%`;
+      return `${chartColor(i)} ${start}% ${acc}%`;
     }).join(', ');
     donutEl.style.background = `conic-gradient(${gradientParts})`;
     legendEl.innerHTML = rows.map((r,i)=>{
       const pct = totalNet>0 ? (r.net/totalNet*100) : 0;
       return `
       <div class="dl-row">
-        <div class="name"><span class="legend-dot" style="background:${palette[i%palette.length]}"></span>${r.cat} <span style="color:var(--sage); margin-left:6px;">(${r.qty} sold)</span></div>
+        <div class="name"><span class="legend-dot" style="background:${chartColor(i)}"></span>${r.cat} <span style="color:var(--sage); margin-left:6px;">(${r.qty} sold)</span></div>
         <div class="pct">${curSym()}${r.net.toFixed(2)} · ${pct.toFixed(1)}%</div>
       </div>`;
     }).join('');
@@ -9398,16 +9483,50 @@ const AureumSync = (function(){
     }
     return null;
   }
+  /* Possible duplicates — the same product entered twice. FLAG ONLY: nothing is changed or merged here.
+     Compared on the name (capitals, spaces, _ and - ignored) and the price (whole cents). */
+  function findPossibleDuplicates(){
+    const cents = v => Math.round((Number(v) || 0) * 100), byName = new Map(), same = [], different = [];
+    PRODUCTS.forEach(p => { const k = impNameKey(p.name); if(!k) return; if(!byName.has(k)) byName.set(k, []); byName.get(k).push(p); });
+    byName.forEach(list => {
+      if(list.length < 2) return;
+      const byPrice = new Map();
+      list.forEach(p => { const c = cents(p.price); if(!byPrice.has(c)) byPrice.set(c, []); byPrice.get(c).push(p); });
+      byPrice.forEach(g => { if(g.length > 1) same.push(g); });
+      if(byPrice.size === list.length) different.push(list);          // same name, every price different
+    });
+    return { same, different };
+  }
   document.getElementById('productFixNamesBtn').addEventListener('click', ()=>{
-    const taken = new Set(PRODUCTS.map(p=>impNameKey(p.name)));
     const cands = PRODUCTS.map(p=>({p, s:suggestSpacedName(p.name)})).filter(x=>x.s && x.s.fixed && x.s.fixed !== x.p.name);
-    if(!cands.length){ openDetailModal('Fix product names', '<div style="padding:8px 0;color:var(--sage);">All product names are fine — none have an underscore or hyphen standing in for a space.</div>'); return; }
-    const rows = cands.map((x,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer;">
-      <input type="checkbox" class="cb fixname-cb" data-i="${i}" ${x.s.sure?'checked':''}>
-      <span style="flex:1;min-width:0;word-break:break-word;"><span style="color:var(--sage);">${escHtml(x.p.name)}</span> &rarr; <b>${escHtml(x.s.fixed)}</b></span></label>`).join('');
-    openDetailModal('Fix product names', `<div style="font-size:13px;color:var(--sage);margin-bottom:10px;">These names have a _ or - where a space should be. Tick the ones to correct (names with a single hyphen, like Coca-Cola, are left unticked). Past documents are updated to match.</div><div style="max-height:46vh;overflow:auto;">${rows}</div>`,
-      `<div class="modal-btn ghost" data-close="detailModal">Cancel</div><div class="modal-btn solid" id="fixNamesApply">Fix selected</div>`);
-    document.getElementById('fixNamesApply').addEventListener('click', ()=>{
+    const dup = findPossibleDuplicates();
+    const prodLine = p => `<div style="display:flex;gap:10px;justify-content:space-between;padding:4px 0;font-size:12.5px;"><span style="min-width:0;word-break:break-word;">${escHtml(p.name)}${p.code ? ` <span class="mono" style="color:var(--sage-dim);">· ${escHtml(String(p.code))}</span>` : ''}${p.cat ? ` <span style="color:var(--sage-dim);">· ${escHtml(p.cat)}</span>` : ''}</span><b class="mono" style="white-space:nowrap;">${fmtMoney(Number(p.price) || 0)}</b></div>`;
+    const dupGroup = (g, label) => `<div class="dup-find" data-name="${escHtml(g[0].name)}" role="button" tabindex="0" title="Show these in the product list" style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px;cursor:pointer;"><div style="font-size:11px;color:var(--gold-bright);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">${label} · ${g.length} products</div>${g.map(prodLine).join('')}</div>`;
+    let html = '';
+    if(cands.length){
+      const rows = cands.map((x,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer;">
+        <input type="checkbox" class="cb fixname-cb" data-i="${i}" ${x.s.sure?'checked':''}>
+        <span style="flex:1;min-width:0;word-break:break-word;"><span style="color:var(--sage);">${escHtml(x.p.name)}</span> &rarr; <b>${escHtml(x.s.fixed)}</b></span></label>`).join('');
+      html += `<div style="font-size:13px;color:var(--sage);margin-bottom:10px;">These names have a _ or - where a space should be. Tick the ones to correct (names with a single hyphen, like Coca-Cola, are left unticked). Past documents are updated to match.</div><div style="max-height:30vh;overflow:auto;">${rows}</div>`;
+    } else {
+      html += `<div style="padding:4px 0 10px;color:var(--sage);">All product names are fine — none have an underscore or hyphen standing in for a space.</div>`;
+    }
+    html += `<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--line);"><div style="font-weight:700;margin-bottom:4px;">Possible duplicates</div>`;
+    if(!dup.same.length && !dup.different.length){
+      html += `<div style="color:var(--sage);font-size:13px;">No two products share the same name. Nothing to flag.</div>`;
+    } else {
+      html += `<div style="font-size:12.5px;color:var(--sage);margin-bottom:10px;">Flagged for your review only — nothing is changed or merged. Tap a group to find those products in the list, then edit or delete the extra one.</div><div style="max-height:34vh;overflow:auto;">`
+        + dup.same.map(g => dupGroup(g, 'Same name and same price')).join('')
+        + dup.different.map(g => dupGroup(g, 'Same name, different prices')).join('') + `</div>`;
+    }
+    html += `</div>`;
+    openDetailModal('Fix product names', html, cands.length ? `<div class="modal-btn ghost" data-close="detailModal">Cancel</div><div class="modal-btn solid" id="fixNamesApply">Fix selected</div>` : undefined);
+    document.querySelectorAll('#detailModalBody .dup-find').forEach(el => {
+      const go = () => { const si = document.getElementById('productSearch'); si.value = el.dataset.name; si.dispatchEvent(new Event('input', { bubbles:true })); closeModal('detailModal'); };
+      el.addEventListener('click', go); el.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } });
+    });
+    const apply = document.getElementById('fixNamesApply'); if(!apply) return;
+    apply.addEventListener('click', ()=>{
       let done = 0, skipped = 0;
       document.querySelectorAll('.fixname-cb').forEach(cb=>{
         if(!cb.checked) return;
@@ -9613,6 +9732,7 @@ const AureumSync = (function(){
     { id:"notifications", label:"Notifications" },
     { id:"users", label:"Users &amp; Permissions" },
     { id:"fiscal", label:"Fiscalisation" },
+    { id:"language", label:"Language" },
     { id:"help", label:"Help &amp; FAQ" },
   ];
   let activeSettingsTab = "general";
@@ -9632,6 +9752,12 @@ const AureumSync = (function(){
     });
   }
   renderSettingsNav();
+  (function(){      // Settings → Language
+    const grid = document.getElementById('stLangGrid'); if(!grid || !window.AureumI18n) return;
+    const draw = () => { grid.innerHTML = AureumI18n.LANGS.map(l => `<button type="button" class="lang-opt${l[0] === AureumI18n.get() ? ' active' : ''}" data-lang="${l[0]}" lang="${l[0]}"><span class="n">${l[1]}</span><span class="e">${l[2]}</span></button>`).join(''); };
+    grid.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if(b) AureumI18n.set(b.dataset.lang); });
+    AureumI18n.onChange(draw); draw();
+  })();
 
   // (Settings switches are wired ONCE, by the generic handler near the product form. They used to be wired a second
   // time here as well, so a single click flipped the switch on and straight back off — they looked frozen.)
@@ -10921,7 +11047,7 @@ const AureumSync = (function(){
     receiptsForDashboardPeriod().forEach(r=>{ receiptPayments(r).forEach(x=>{ totals[x.label] = r2c((totals[x.label]||0) + x.amount); }); });   // net of refunds; split payments counted per tender
     const rows = Object.entries(totals).map(([label,total])=>({label,total})).sort((a,b)=>b.total-a.total);
     const grandTotal = rows.reduce((s,r)=>s+r.total,0);
-    totalEl.textContent = curSym() + grandTotal.toFixed(grandTotal>=1000?0:2);
+    totalEl.textContent = fmtMoney(grandTotal); totalEl.style.fontSize = totalEl.textContent.length > 9 ? '11px' : '';     // exact to the cent (was rounded to whole dollars from 1,000)
     if(rows.length === 0){
       donutEl.style.background = 'var(--panel-raised)';
       legendEl.innerHTML = `<div style="color:var(--sage); font-size:12px; padding:8px 0;">No receipts in this period${viewingShop && viewingShop!=='All Shops' ? ' for '+viewingShop : ''}.</div>`;
@@ -10931,12 +11057,12 @@ const AureumSync = (function(){
     const gradientParts = rows.map((r,i)=>{
       const pct = grandTotal>0 ? (r.total/grandTotal*100) : 0;
       const start = acc; acc += pct;
-      return `${palette[i%palette.length]} ${start}% ${acc}%`;
+      return `${chartColor(i)} ${start}% ${acc}%`;
     }).join(', ');
     donutEl.style.background = `conic-gradient(${gradientParts})`;
     legendEl.innerHTML = rows.map((r,i)=>{
       const pct = grandTotal>0 ? (r.total/grandTotal*100) : 0;
-      return `<div class="dl-row"><div class="name"><span class="legend-dot" style="background:${palette[i%palette.length]}"></span>${r.label}</div><div class="pct">${curSym()}${r.total.toFixed(2)} · ${pct.toFixed(1)}%</div></div>`;
+      return `<div class="dl-row"><div class="name"><span class="legend-dot" style="background:${chartColor(i)}"></span>${r.label}</div><div class="pct">${curSym()}${r.total.toFixed(2)} · ${pct.toFixed(1)}%</div></div>`;
     }).join('');
   }
 
@@ -13829,6 +13955,11 @@ E('shift-close','Shifts','How do I close my shift?',
   'close end shift cash up count drawer report finish day',
   `1. Press the **Shift** button (top bar).\n2. Press **Close my shift…**.\n3. Type the **counted cash** in the drawer. If it doesn't match the expected amount, add a note.\n4. Confirm — a printable **shift report** appears and you are signed out.\n\nExpected cash = opening float + cash sales − cash refunds. **Signing out alone does not close your shift.**`,
   ['shift-variance','shift-left-open','shift-who-closes']),
+E('shift-receipts','Shifts','How do I see all receipts and refund from the till?',
+  ['where are all the receipts at the till','see all receipts on the pos','refund an old receipt','refund from the shift screen','receipts button on the shift screen','find an old receipt at the till','look up a receipt number'],
+  'receipts all old history refund search number date shift pin manager administrator pos till',
+  `Press **Shift**, enter the **Administrator or Shop Manager PIN**, then press **Receipts** (between **Print summary** and **Close my shift…**).\\n\\n- Search by **receipt number** or customer, or choose a **From / To** date.\\n- Tap a receipt to open it, then press **Refund items…** to choose the products and quantities. Tax and discount are refunded in proportion, to the cent.\\n- The refund slip is saved with the name of the manager who authorised it.\\n\\nThe list shows the receipts of the shop you are signed in to.`,
+  ['refund-how','shift-close']),
 E('shift-variance','Shifts','My cash doesn\'t balance at shift close',
   ['cash doesnt balance','drawer is short','cash over','variance at close','counted cash does not match','why is expected cash different'],
   'balance variance short over difference counted expected mismatch note refunds',
@@ -13993,6 +14124,11 @@ E('subscribe','Billing','How do I subscribe?',
   'subscribe subscription pay card stripe billing owner button',
   `The **owner** opens **Billing & Subscription** (in the left menu) and presses **Subscribe with card — $X/month (N shops × $5)**, then pays on Stripe's own page. Your card details are never stored by AUREUM.`,
   ['price','add-shop-cost'], { pay:true, store:STORE, pages:['billing'] }),
+E('make-subscription','Billing','How do I make a subscription?',
+  ['how to make a subscription','how do i make a subscription','make a subscription','create a subscription','how to create a subscription','how do i set up a subscription','start a subscription','how to start a subscription','how do i activate my subscription','how to pay for a subscription','steps to subscribe'],
+  'make create start set up activate subscription subscribe pay card stripe billing owner steps how to',
+  `Only the **owner** can start a paid subscription. The steps:\\n\\n1. Sign in to the **Back Office** with the owner's account.\\n2. In the left menu press **Billing & Subscription**.\\n3. Check the shops listed and the monthly total. AUREUM costs **$5 per shop, per month** (for example 3 shops = $15/month).\\n4. Press **Subscribe with card — $X/month**.\\n5. You are taken to **Stripe's own secure page**. Enter your card details and pay.\\n6. When you are back, wait a few seconds and **refresh the page**. Billing & Subscription then shows the subscription as active.\\n\\nIf the app is locked because a trial or paid period ended, the lock screen has the same **Subscribe with card** button. Your card details are never stored by AUREUM.`,
+  ['subscribe','price','locked-out'], { pay:true, store:STORE, pages:['billing'] }),
 E('add-shop-cost','Billing','What does adding a shop cost?',
   ['what does an extra shop cost','how much to add a shop','pay for a new shop','do i pay more for another shop','additional shop price'],
   'extra additional shop cost charge five dollars prorated confirm declined second another',
@@ -14242,7 +14378,7 @@ E('report-expired','Sales & reports','Where is the list of expired products?',
   ['grn-receive','alerts-low'], { pages:['reports'] }),
 ];
 const TOPICS = ['Getting started','Dashboard','Products','Stock','People','Sales & reports','The till','Shifts','Settings','Billing','Troubleshooting','Help & support','Not available'];
-const POPULAR = ['add-product','product-import','shift-close','refund-how','alerts-negative','price','contact-support'];
+const POPULAR = ['add-product','make-subscription','shift-close','refund-how','product-import','alerts-negative','price','contact-support'];
 const api = { KB, TOPICS, POPULAR };
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.AUREUM_KB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -4,6 +4,7 @@
 <script src="/native-bridge.js"></script>
 <script src="/safe-html.js"></script>
 <script src="/countries.js"></script>
+<script src="/i18n.js"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
 <title>AUREUM — Point of Sale</title>
@@ -1032,8 +1033,14 @@
     <div class="modal-body">
       <div class="sales-tabs" role="tablist" aria-label="Sales view">
         <div class="sales-tab active" id="salesTabToday" role="tab" tabindex="0" aria-selected="true">Today</div>
+        <div class="sales-tab" id="salesTabAll" role="tab" tabindex="0" aria-selected="false" style="display:none;">All receipts</div>
         <div class="sales-tab" id="salesTabUnsynced" role="tab" tabindex="0" aria-selected="false">Not synced<span class="n" id="salesTabUnsyncedN" hidden></span></div>
         <div class="sync-now" id="syncNowBtn" role="button" tabindex="0" hidden>Sync now</div>
+      </div>
+      <div class="cs-filters" id="rcFilters" style="display:none;">
+        <input type="search" id="rcSearch" placeholder="Receipt number" aria-label="Receipt number" autocomplete="off" style="margin-left:0;min-width:150px;">
+        <label>From <input type="date" id="rcFrom"></label>
+        <label>To <input type="date" id="rcTo"></label>
       </div>
       <div class="today-sum" id="recentSalesSub"></div>
       <div id="recentSalesBody"></div>
@@ -2185,7 +2192,8 @@ async function restoreOnlineSession(){
   const settingOn = (id, def) => { const t = POS_SETTINGS.toggles; return (t && Object.prototype.hasOwnProperty.call(t, id)) ? !!t[id] : def; };
   const PERM = { discount:['stPermDiscount', true], refund:['stPermRefund', false], reports:['stPermReports', false], editPrice:['stPermEditPrice', false] };
   const cashierMay = key => !!activeEmployee && (canManage() || settingOn(PERM[key][0], PERM[key][1]));
-  const canRefund = () => cashierMay('refund');
+  let receiptsAccess = null;      // set while the Receipts screen is open from the Shift panel (a manager's / administrator's PIN was entered)
+  const canRefund = () => cashierMay('refund') || !!receiptsAccess;
   let priceOverride = {};   // this ticket only: product id → the price set at the till (never changes the product itself)
   // the price at THIS shop: its own price if the Back Office gave it one, otherwise the product's regular price
   const shopPrice = p => { const sp = (activeShop && p.shopPrice) ? p.shopPrice[activeShop] : undefined; return (typeof sp === 'number' && isFinite(sp) && sp >= 0) ? sp : (Number(p.price) || 0); };
@@ -3081,6 +3089,7 @@ async function restoreOnlineSession(){
   function closeModal(id){
     _cardDown = null;      // a delayed 'ghost' click from the button that closed this pop-up is refused: it needs a press that began on a card (no timed lock-out, so a fast tap on the next item always counts)
     document.getElementById(id).classList.remove('open');
+    if(id === 'recentSalesOverlay'){ receiptsAccess = null; if(recentView === 'all') recentView = 'today'; }
     try{ if(_ticketStale && !ticketBeingEdited()){ _ticketStale = false; renderTicket(); } }catch(e){}
     try{ saveDraft(); }catch(e){}
     // a shift was just closed: once its report is dismissed (button, ✕ or tapping outside), return to the sign-in screen
@@ -3104,7 +3113,20 @@ async function restoreOnlineSession(){
   const recentSales = [];
   /* ===== TODAY'S SALES (this shop, today only — older receipts live in Back Office → Receipts) ===== */
   /* A receipt is "synced" once the server's copy holds it. null = no cloud account here, so there is nothing to sync to. */
-  let recentView = 'today';
+  let recentView = 'today', allShown = 50;
+  /* ALL RECEIPTS — opened from Shift → Receipts. Every receipt of this shop (not just today's), searchable by number or customer and by date. */
+  function allReceiptsFiltered(){
+    const q = (document.getElementById('rcSearch').value || '').trim().toLowerCase(), f = document.getElementById('rcFrom').value, t = document.getElementById('rcTo').value;
+    const from = f ? new Date(f + 'T00:00:00') : null, to = t ? new Date(t + 'T23:59:59.999') : null;
+    return RECEIPTS.filter(r => r.shop === activeShop && (!q || String(r.id).toLowerCase().includes(q) || String(r.customer || '').toLowerCase().includes(q)) &&
+      (!from || new Date(r.dateTime) >= from) && (!to || new Date(r.dateTime) <= to));
+  }
+  function openAllReceipts(){
+    receiptsAccess = shiftAuthBy || activeEmployee;        // the manager / administrator who entered their PIN on the Shift panel
+    recentView = 'all'; allShown = 50;
+    ['rcSearch','rcFrom','rcTo'].forEach(id => { document.getElementById(id).value = ''; });
+    renderRecentSales(); openModal('recentSalesOverlay');
+  }
   const syncCheck = () => { try{ return AureumSync.syncChecker('receipts'); }catch(e){ return null; } };
   const unsyncedReceipts = () => { const chk = syncCheck(); return chk ? RECEIPTS.filter(r => !chk(r)) : []; };
   function syncPill(chk, r){ return !chk ? '<span class="sync-pill mute">On this device</span>' : chk(r) ? '<span class="sync-pill ok">&#10003; Synced</span>' : '<span class="sync-pill warn">&#8987; Not synced</span>'; }
@@ -3127,15 +3149,21 @@ async function restoreOnlineSession(){
     const unsynced = chk ? RECEIPTS.filter(r => !chk(r)) : [];
     // tabs
     const tn = document.getElementById('salesTabUnsyncedN'), tab2 = document.getElementById('salesTabUnsynced'), tab1 = document.getElementById('salesTabToday'), nowBtn = document.getElementById('syncNowBtn');
-    tab2.style.display = cloud ? '' : 'none'; if(!cloud) recentView = 'today';
+    tab2.style.display = cloud ? '' : 'none'; if(!cloud && recentView === 'unsynced') recentView = 'today';
     tn.hidden = !unsynced.length; tn.textContent = String(unsynced.length);
     tab1.classList.toggle('active', recentView === 'today'); tab1.setAttribute('aria-selected', String(recentView === 'today'));
     tab2.classList.toggle('active', recentView === 'unsynced'); tab2.setAttribute('aria-selected', String(recentView === 'unsynced'));
     nowBtn.hidden = !(cloud && unsynced.length);
-    document.querySelector('#recentSalesOverlay .modal-head .title').textContent = recentView === 'unsynced' ? 'Receipts not synced' : "Today's Sales";
-    const list = (recentView === 'unsynced' ? unsynced : RECEIPTS.filter(r => r.shop === activeShop && sameDay(new Date(r.dateTime), now)))
+    const tabAll = document.getElementById('salesTabAll'); tabAll.style.display = receiptsAccess ? '' : 'none';
+    tabAll.classList.toggle('active', recentView === 'all'); tabAll.setAttribute('aria-selected', String(recentView === 'all'));
+    document.getElementById('rcFilters').style.display = recentView === 'all' ? '' : 'none';
+    document.querySelector('#recentSalesOverlay .modal-head .title').textContent = recentView === 'unsynced' ? 'Receipts not synced' : recentView === 'all' ? 'All receipts' : "Today's Sales";
+    const list = (recentView === 'unsynced' ? unsynced : recentView === 'all' ? allReceiptsFiltered() : RECEIPTS.filter(r => r.shop === activeShop && sameDay(new Date(r.dateTime), now)))
       .slice().sort((a,b)=> new Date(b.dateTime) - new Date(a.dateTime));
-    if(recentView === 'unsynced'){
+    if(recentView === 'all'){
+      const sl = list.filter(r => !r.refund), rf = list.filter(r => r.refund);
+      sub.innerHTML = `<b>${list.length}</b> receipt${list.length===1?'':'s'} at ${escHtml(activeShop || 'this shop')} · ${sl.length} sale${sl.length===1?'':'s'}${rf.length ? `, ${rf.length} refund${rf.length===1?'':'s'}` : ''} · net <b>${money(r2(sl.reduce((a,r)=> a + r.total, 0) - rf.reduce((a,r)=> a + r.total, 0)))}</b>`;
+    } else if(recentView === 'unsynced'){
       sub.innerHTML = list.length ? `<b>${list.length}</b> receipt${list.length===1?'':'s'} on this device ${list.length===1?'is':'are'} not in your cloud account yet (all days and shops). ${list.length===1?'It':'They'} upload automatically when the connection allows — you can also press <b>Sync now</b>.`
         : 'Everything on this device is synced.';
     } else {
@@ -3146,14 +3174,14 @@ async function restoreOnlineSession(){
         (cloud ? ` · ${unsynced.filter(r => r.shop === activeShop && sameDay(new Date(r.dateTime), now)).length ? `<span style="color:var(--gold-bright)">${unsynced.filter(r => r.shop === activeShop && sameDay(new Date(r.dateTime), now)).length} not synced</span>` : '<span style="color:#7fd6a0">all synced</span>'}` : '');
     }
     if(list.length === 0){
-      body.innerHTML = recentView === 'unsynced' ? `<div class="empty-state" style="margin-top:6px;"><p>Nothing waiting to sync.</p></div>`
+      body.innerHTML = recentView === 'all' ? `<div class="empty-state" style="margin-top:6px;"><p>Nothing matches your search.</p></div>` : recentView === 'unsynced' ? `<div class="empty-state" style="margin-top:6px;"><p>Nothing waiting to sync.</p></div>`
         : `<div class="empty-state" style="margin-top:6px;"><p>No sales yet today at ${escHtml(activeShop || 'this shop')}.</p></div>`;
       return;
     }
-    body.innerHTML = list.map(r => {
+    body.innerHTML = list.slice(0, recentView === 'all' ? allShown : list.length).map(r => {
       const key = receiptKey(r), d = new Date(r.dateTime), qty = receiptQty(r);
       const when = d.toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit',hour12:true});
-      const where = recentView === 'unsynced' ? d.toLocaleDateString('en-US', {month:'short', day:'numeric'}) + ' ' + when + ' · ' + escHtml(r.shop || '') + ' · ' : when + ' · ';
+      const where = recentView === 'all' ? d.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}) + ' ' + when + ' · ' : recentView === 'unsynced' ? d.toLocaleDateString('en-US', {month:'short', day:'numeric'}) + ' ' + when + ' · ' + escHtml(r.shop || '') + ' · ' : when + ' · ';
       let tag = '';
       if(!r.refund){ const rf = refundedSoFar(r); if(rf.count) tag = remainingQty(r, rf) === 0 ? ' · <span style="color:var(--danger)">Refunded</span>' : ' · <span style="color:#E39A4B">Partly refunded</span>'; }
       return `
@@ -3167,13 +3195,15 @@ async function restoreOnlineSession(){
           <div class="method">${escHtml(r.payment || '')}</div>
         </div>
       </div>`;
-    }).join('');
+    }).join('') + (recentView === 'all' && list.length > allShown ? '<div class="pager-btn" id="rcMore" role="button" tabindex="0" style="margin:12px auto;">Show more</div>' : '');
+    const more = document.getElementById('rcMore'); if(more) more.addEventListener('click', () => { allShown += 50; renderRecentSales(); });
     body.querySelectorAll('.sale-row').forEach(row => row.addEventListener('click', ()=> openReceiptByKey(row.dataset.key)));
   }
   (function wireSalesTabs(){
     const set = v => { recentView = v; renderRecentSales(); };
     const act = (id, fn) => { const el = document.getElementById(id); el.addEventListener('click', fn); el.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fn(); } }); };
-    act('salesTabToday', () => set('today')); act('salesTabUnsynced', () => set('unsynced'));
+    act('salesTabToday', () => set('today')); act('salesTabUnsynced', () => set('unsynced')); act('salesTabAll', () => { allShown = 50; set('all'); });
+    ['rcSearch','rcFrom','rcTo'].forEach(id => document.getElementById(id).addEventListener('input', () => { allShown = 50; renderRecentSales(); }));
     act('syncNowBtn', async () => { const b = document.getElementById('syncNowBtn'); b.textContent = 'Syncing…'; try{ await AureumSync.retryNow(); }catch(e){} b.textContent = 'Sync now'; renderRecentSales(); renderUnsyncedBadge(); });
   })();
   // Same pop-up serves three moments: "sale just completed", "looking back at a receipt", "a shift report".
@@ -3333,7 +3363,7 @@ async function restoreOnlineSession(){
       refund: true, refundOf: sale.id, refundOfKey: receiptKey(sale),
       items: calc.lines, itemCount: calc.lines.reduce((s,l)=> s + l.qty, 0),
       subtotal: calc.subtotal, discountAmount: calc.discountAmount, tax: calc.tax, taxInclusive: !!sale.taxInclusive,
-      note: refundDraft.reason ? 'Reason: ' + refundDraft.reason : null
+      note: [refundDraft.reason ? 'Reason: ' + refundDraft.reason : '', (!cashierMay('refund') && receiptsAccess) ? 'Authorised by ' + receiptsAccess.name : ''].filter(Boolean).join(' · ') || null
     });
     persistAureum();
     closeModal('refundOverlay');
@@ -4655,6 +4685,7 @@ async function restoreOnlineSession(){
     act.innerHTML = !showFigures
       ? `<div class="modal-btn solid" id="spUnlock" style="flex:1 1 100%;">Continue</div><div class="modal-btn ghost" id="spSignOut" style="flex:1 1 100%;">Sign out — my shift stays open</div>`
       : ((sh ? `<div class="modal-btn ghost" id="spPrint">Print summary</div>` : '') +
+         `<div class="modal-btn ghost" id="spReceipts">Receipts</div>` +
          (sh ? `<div class="modal-btn solid" id="spClose">Close my shift…</div>` : '') +
          (canManage() ? `<div class="modal-btn ghost" id="spHistory">Closed shifts</div>` : '') +
          `<div class="modal-btn ghost" id="spSignOut" style="flex:1 1 100%;">Sign out — my shift stays open</div>`);
@@ -4662,6 +4693,7 @@ async function restoreOnlineSession(){
     on('spUnlock', ()=>{ const emp = verifyAuthoriser('spAuth'); if(emp){ shiftFiguresUnlocked = true; shiftAuthBy = emp; openShiftPanel(true); } });
     const pinEl = document.getElementById('spAuthPin'); if(pinEl) pinEl.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('spUnlock').click(); } });
     on('spPrint', ()=>{ closeModal('shiftOverlay'); showShiftReport({ ...sh, ...computeShiftSummary(sh), __live: true }, 'Shift summary'); });
+    on('spReceipts', ()=>{ closeModal('shiftOverlay'); openAllReceipts(); });
     on('spClose', ()=>{ closeModal('shiftOverlay'); openShiftCloseModal(sh); });
     on('spHistory', ()=>{ closeModal('shiftOverlay'); openClosedShifts(); });
     on('spSignOut', signOutOfTill);

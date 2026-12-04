@@ -1,5 +1,16 @@
 # Changelog
 
+## v106 — exact money everywhere, languages, swipe paging, duplicates flag, Receipts on the Shift screen
+- **Accuracy fix:** the Sales Summary bar label showed **$129** while Net Sales read **$128.50** (and the donut centres showed "$1428" / "$0.1K"). Every money figure now comes from one exact-to-the-cent formatter (`money.js`, tested in `tests/money.test.js`) — nothing is rounded to whole dollars or abbreviated with "K". Only the round-number axis ticks stay short.
+- **Dashboard graph:** day bars now show the weekday and date (Mon / Dec 4); weekends are gold, today is marked, and crowded charts show every few labels instead of clustering.
+- **Pie / donut charts:** every slice gets its own colour/shade (no repeats, however many products or categories).
+- **Search boxes:** an "x" at the end clears the whole text in one tap (Esc does the same).
+- **Products:** swipe left / right to go to the next / previous page.
+- **Fix names:** also flags **possible duplicates** (same name and price; same name, different prices) — flag only, nothing is changed.
+- **Shift → Receipts** (between Print summary and Close my shift): every receipt of the shop, search by number/customer, From/To dates, open one and **Refund items…**. Refunds made this way note who authorised them.
+- **Languages:** English (default), Español, Français, Português, Deutsch, Italiano, Polski, Nederlands, Kiswahili, العربية, Türkçe, 简体中文, Русский. Picker on the sign-in screen and in **Settings → Language** (`i18n.js`). Phrases not yet in the dictionary stay in English.
+- **AUREUM Bot:** new answer "How do I make a subscription?" (also a suggested question) and "How do I see all receipts and refund from the till?".
+
 ## v105 — Shift panel: PIN first, premium layout, one PIN for the whole close, reliable printing
 - Pressing **Shift** now opens on **Authorised by + PIN** (cashier accounts); after it passes, the shift figures open in the same premium layout as Close Shift. Administrators / Shop Managers who are already signed in go straight to the figures.
 - **Close my shift** (and closing another cashier's shift) no longer asks for a PIN again once it was entered in the Shift panel.

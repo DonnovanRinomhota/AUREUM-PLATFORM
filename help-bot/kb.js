@@ -345,6 +345,11 @@ E('shift-close','Shifts','How do I close my shift?',
   'close end shift cash up count drawer report finish day',
   `1. Press the **Shift** button (top bar).\n2. Press **Close my shift…**.\n3. Type the **counted cash** in the drawer. If it doesn't match the expected amount, add a note.\n4. Confirm — a printable **shift report** appears and you are signed out.\n\nExpected cash = opening float + cash sales − cash refunds. **Signing out alone does not close your shift.**`,
   ['shift-variance','shift-left-open','shift-who-closes']),
+E('shift-receipts','Shifts','How do I see all receipts and refund from the till?',
+  ['where are all the receipts at the till','see all receipts on the pos','refund an old receipt','refund from the shift screen','receipts button on the shift screen','find an old receipt at the till','look up a receipt number'],
+  'receipts all old history refund search number date shift pin manager administrator pos till',
+  `Press **Shift**, enter the **Administrator or Shop Manager PIN**, then press **Receipts** (between **Print summary** and **Close my shift…**).\\n\\n- Search by **receipt number** or customer, or choose a **From / To** date.\\n- Tap a receipt to open it, then press **Refund items…** to choose the products and quantities. Tax and discount are refunded in proportion, to the cent.\\n- The refund slip is saved with the name of the manager who authorised it.\\n\\nThe list shows the receipts of the shop you are signed in to.`,
+  ['refund-how','shift-close']),
 E('shift-variance','Shifts','My cash doesn\'t balance at shift close',
   ['cash doesnt balance','drawer is short','cash over','variance at close','counted cash does not match','why is expected cash different'],
   'balance variance short over difference counted expected mismatch note refunds',
@@ -509,6 +514,11 @@ E('subscribe','Billing','How do I subscribe?',
   'subscribe subscription pay card stripe billing owner button',
   `The **owner** opens **Billing & Subscription** (in the left menu) and presses **Subscribe with card — $X/month (N shops × $5)**, then pays on Stripe's own page. Your card details are never stored by AUREUM.`,
   ['price','add-shop-cost'], { pay:true, store:STORE, pages:['billing'] }),
+E('make-subscription','Billing','How do I make a subscription?',
+  ['how to make a subscription','how do i make a subscription','make a subscription','create a subscription','how to create a subscription','how do i set up a subscription','start a subscription','how to start a subscription','how do i activate my subscription','how to pay for a subscription','steps to subscribe'],
+  'make create start set up activate subscription subscribe pay card stripe billing owner steps how to',
+  `Only the **owner** can start a paid subscription. The steps:\\n\\n1. Sign in to the **Back Office** with the owner's account.\\n2. In the left menu press **Billing & Subscription**.\\n3. Check the shops listed and the monthly total. AUREUM costs **$5 per shop, per month** (for example 3 shops = $15/month).\\n4. Press **Subscribe with card — $X/month**.\\n5. You are taken to **Stripe's own secure page**. Enter your card details and pay.\\n6. When you are back, wait a few seconds and **refresh the page**. Billing & Subscription then shows the subscription as active.\\n\\nIf the app is locked because a trial or paid period ended, the lock screen has the same **Subscribe with card** button. Your card details are never stored by AUREUM.`,
+  ['subscribe','price','locked-out'], { pay:true, store:STORE, pages:['billing'] }),
 E('add-shop-cost','Billing','What does adding a shop cost?',
   ['what does an extra shop cost','how much to add a shop','pay for a new shop','do i pay more for another shop','additional shop price'],
   'extra additional shop cost charge five dollars prorated confirm declined second another',
@@ -758,7 +768,7 @@ E('report-expired','Sales & reports','Where is the list of expired products?',
   ['grn-receive','alerts-low'], { pages:['reports'] }),
 ];
 const TOPICS = ['Getting started','Dashboard','Products','Stock','People','Sales & reports','The till','Shifts','Settings','Billing','Troubleshooting','Help & support','Not available'];
-const POPULAR = ['add-product','product-import','shift-close','refund-how','alerts-negative','price','contact-support'];
+const POPULAR = ['add-product','make-subscription','shift-close','refund-how','product-import','alerts-negative','price','contact-support'];
 const api = { KB, TOPICS, POPULAR };
 if(typeof module !== 'undefined' && module.exports) module.exports = api; else root.AUREUM_KB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -32,6 +32,7 @@ Then, when you are ready: `receipt-numbers.sql` (unique receipt numbers across t
 - `SHIFTS-GUIDE.md` — how shifts, closing and refunds work
 - `IMPORT-AND-IMAGES.md` — importing products from Excel/CSV, and product pictures
 - `SETUP-GOOGLE-PLAY-BILLING.md` — subscribing inside the Android app
+- `tests/money.test.js` — money is formatted exactly to the cent, chart colours never repeat (`node tests/money.test.js`)
 - `tests/sync-multitill.test.js` — multi-till stress test of the saving/merging code (`node tests/sync-multitill.test.js`)
 - `CHANGELOG.md` — what changed in each phase
 
